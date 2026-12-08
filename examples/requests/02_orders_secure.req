@@ -1,0 +1,4 @@
+GET /api/secure/orders/1042 HTTP/1.1
+Host: 127.0.0.1:8099
+Accept: application/json
+

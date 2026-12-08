@@ -1,0 +1,4 @@
+{
+  "owner": {"headers": {"Authorization": "Bearer tokenA"}},
+  "other": {"headers": {"Authorization": "Bearer tokenB"}}
+}

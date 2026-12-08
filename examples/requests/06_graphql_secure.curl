@@ -1,0 +1,1 @@
+curl -X POST 'http://127.0.0.1:8099/graphql' -H 'Content-Type: application/json' --data-raw '{"operationName":"GetOrder","query":"query GetOrder($id:Int){order(id:$id){id status customer{name email}}}","variables":{"id":1042}}'

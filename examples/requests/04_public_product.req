@@ -1,0 +1,4 @@
+GET /api/public/products/1 HTTP/1.1
+Host: 127.0.0.1:8099
+Accept: application/json
+
