@@ -22,6 +22,11 @@ def _is_graphql_query(req):
 
 
 def load_har(path, scope=None, include_unsafe=False, url_contains=None):
+    with open(path, "r", encoding="utf-8") as f:
+        return parse_har(json.load(f), scope, include_unsafe, url_contains, source=os.path.basename(path))
+
+
+def parse_har(data, scope=None, include_unsafe=False, url_contains=None, source="har"):
     """Return (requests, skipped) where skipped counts why entries were left out.
 
     By default only safe requests are kept: GET/HEAD and GraphQL queries. POST/PUT/PATCH/DELETE and
@@ -29,9 +34,7 @@ def load_har(path, scope=None, include_unsafe=False, url_contains=None):
     write could change real data. Use include_unsafe only on a lab you can reset.
     Credentials are stripped; the identities file supplies them.
     """
-    with open(path, "r", encoding="utf-8") as f:
-        data = json.load(f)
-    entries = (data.get("log") or {}).get("entries")
+    entries = ((data or {}).get("log") or {}).get("entries") if isinstance(data, dict) else None
     if entries is None:
         raise ValueError("Not a HAR file (no log.entries).")
     skipped = {"out_of_scope": 0, "static": 0, "unsafe_method": 0, "duplicate": 0, "filtered": 0}
@@ -53,7 +56,7 @@ def load_har(path, scope=None, include_unsafe=False, url_contains=None):
         headers = [(h["name"], h["value"]) for h in rq.get("headers", [])
                    if h.get("name") and not h["name"].startswith(":") and h["name"].lower() not in _DROP]
         body = ((rq.get("postData") or {}).get("text") or "").encode("utf-8")
-        req = Req(method, url, headers, body, source=f"{os.path.basename(path)}")
+        req = Req(method, url, headers, body, source=source)
         if method not in SAFE_METHODS and not _is_graphql_query(req) and not include_unsafe:
             skipped["unsafe_method"] += 1
             continue

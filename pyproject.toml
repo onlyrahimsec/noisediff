@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "noisediff"
-version = "0.2.0"
+version = "0.3.0"
 description = "Noise-aware response differ for authorization testing (BOLA/IDOR). Authorized testing only."
 readme = "README.md"
 requires-python = ">=3.9"
@@ -16,3 +16,6 @@ noisediff = "noisediff.cli:main"
 
 [tool.setuptools.packages.find]
 where = ["src"]
+
+[tool.setuptools.package-data]
+noisediff = ["brand/*"]

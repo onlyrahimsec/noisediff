@@ -15,53 +15,101 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlsplit
 
 from . import __version__
-from .report import render_html
+from .brand import BRAND_CSS_VARS, FOOTER_HTML, font_css, logo_img, logo_uri
+from .har import parse_har
+from .report import render_html, render_retest_html, to_json
+from .retest import build_retest
 from .requests_io import load_request_text
 from .runner import Budget, BudgetExceeded, run_test
 from .scope import Scope, ScopeError
 
-MAX_BODY = 1_000_000
+MAX_BODY = 30_000_000  # HAR files can be large
 MAX_REQUESTS_CAP = 150
 
 PAGE = r"""<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>NoiseDiff</title><style>
-:root{--bg:#000;--card:#0b0b0b;--line:#2b2b2b;--ink:#eee;--mut:#9a9a9a;--neon:#afff00;--red:#ff5a5a}
-*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.55 system-ui,Segoe UI,Arial,sans-serif;padding:28px 18px}
-main{max-width:1000px;margin:0 auto}h1{font-size:26px;margin:0 0 2px}h1 em{color:var(--neon);font-style:normal}.sub{color:var(--mut);margin-bottom:18px}
-.warn{border:1px solid var(--red);color:var(--red);padding:8px 12px;margin-bottom:16px;font-size:13px}
-.grid{display:grid;grid-template-columns:1fr 1fr;gap:14px}@media(max-width:760px){.grid{grid-template-columns:1fr}}
-label{display:block;font-weight:600;font-size:13px;margin:12px 0 4px;color:var(--ink)}small{color:var(--mut);font-weight:400}
-textarea,input,select{width:100%;background:var(--card);color:var(--ink);border:1px solid var(--line);padding:8px 10px;font:13px ui-monospace,Consolas,monospace}
-textarea{min-height:120px;resize:vertical}textarea:focus,input:focus{outline:1px solid var(--neon)}
-.row{display:flex;gap:12px;flex-wrap:wrap;align-items:end}.row>div{flex:1;min-width:130px}.chk{display:flex;gap:8px;align-items:center;margin:12px 0}.chk input{width:auto}.chk label{margin:0}
-button{background:var(--neon);color:#000;border:0;padding:11px 22px;font:700 14px system-ui;cursor:pointer;margin-top:14px}button:disabled{opacity:.5;cursor:wait}
-#msg{margin-top:12px;color:var(--mut);white-space:pre-wrap}#msg.err{color:var(--red)}iframe{width:100%;height:80vh;border:1px solid var(--line);margin-top:16px;background:#000}
-a{color:var(--neon)}</style></head><body><main>
-<h1>Noise<em>Diff</em> <small>v__VER__</small></h1><div class="sub">Noise-aware authorization testing. Runs only on this computer.</div>
-<div class="warn">Authorized targets only. Requests are sent from your computer to the hosts you list below, nothing else. Nothing is saved to disk.</div>
-<label>Requests <small>raw HTTP or curl, owner's own object. Separate several with a line containing only ###</small></label>
-<textarea id="reqs" spellcheck="false" placeholder="GET /api/orders/1042 HTTP/1.1&#10;Host: app.example.test&#10;Accept: application/json"></textarea>
-<div class="grid"><div><label>Owner credentials <small>one header per line</small></label>
-<textarea id="owner" spellcheck="false" placeholder="Authorization: Bearer OWNER_TOKEN"></textarea></div>
-<div><label>Other user credentials <small>one header per line</small></label>
-<textarea id="other" spellcheck="false" placeholder="Authorization: Bearer OTHER_TOKEN"></textarea></div></div>
-<div class="row"><div><label>Allowed hosts <small>required, comma separated</small></label><input id="allow" placeholder="app.example.test"></div>
-<div><label>Scheme</label><select id="scheme"><option>https</option><option>http</option></select></div>
-<div><label>Baseline requests</label><input id="baseline" type="number" min="2" max="10" value="4"></div>
-<div><label>Delay (seconds)</label><input id="delay" type="number" min="0" step="0.1" value="0.5"></div></div>
-<div class="chk"><input id="anon" type="checkbox" checked><label for="anon">Also send without credentials (detects public data)</label></div>
-<div class="chk"><input id="show" type="checkbox"><label for="show">Show real values (default: masked)</label></div>
-<button id="go">Run test</button><div id="msg"></div><iframe id="out" hidden sandbox="" title="report"></iframe>
+<title>NoiseDiff by Rahimsec</title><link rel="icon" href="__LOGO__"><style>__FONTS____VARS__
+*{box-sizing:border-box}html{color-scheme:dark}body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.6 var(--f-body);padding:28px 18px 40px;
+background-image:radial-gradient(ellipse at 85% -10%,rgba(51,71,255,.07),transparent 55%),radial-gradient(ellipse at 10% 110%,rgba(175,255,0,.04),transparent 50%);background-attachment:fixed}
+main{max-width:1040px;margin:0 auto}header{display:flex;align-items:center;gap:14px;margin-bottom:6px}header img{display:block}
+h1{font:700 28px var(--f-head);margin:0;letter-spacing:-.01em}h1 em{color:var(--neon);font-style:normal}h1 small{font:400 13px var(--f-mono);color:var(--mut);margin-left:8px}
+.sub{color:var(--mut);margin:0 0 18px}.warn{border:1px solid var(--red);color:var(--red);padding:9px 14px;margin-bottom:18px;font-size:13px}
+.card{background:var(--card);border:1px solid var(--line);border-left:3px solid var(--neon);padding:16px 18px;margin-bottom:16px}
+.card h2{font:600 13px var(--f-head);text-transform:uppercase;letter-spacing:.07em;color:var(--neon);margin:0 0 10px}
+.seg{display:inline-flex;border:1px solid var(--line);margin-bottom:12px}.seg button{background:transparent;color:var(--mut);border:0;padding:8px 16px;font:600 13px var(--f-head);cursor:pointer}
+.seg button.on{background:var(--neon);color:#000}.seg button:not(.on):hover{color:var(--ink)}
+label{display:block;font-weight:600;font-size:13px;margin:12px 0 4px}label small,.hint{color:var(--mut);font-weight:400;font-size:12.5px}
+textarea,input[type=text],input[type=number],select{width:100%;background:#050505;color:var(--ink);border:1px solid var(--line);padding:9px 11px;font:13px var(--f-mono)}
+textarea{min-height:120px;resize:vertical}textarea:focus,input:focus,select:focus{outline:1px solid var(--neon);border-color:var(--neon)}
+input[type=file]{width:100%;background:#050505;border:1px dashed var(--line);padding:14px;color:var(--ink2);font:13px var(--f-body)}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:14px}.row{display:flex;gap:12px;flex-wrap:wrap}.row>div{flex:1;min-width:140px}
+@media(max-width:760px){.grid{grid-template-columns:1fr}}
+.chk{display:flex;gap:9px;align-items:flex-start;margin:10px 0}.chk input{margin-top:5px;accent-color:#afff00}.chk label{margin:0;font-weight:500}
+.danger{color:var(--red);font-size:12.5px}.go{background:var(--neon);color:#000;border:0;padding:12px 26px;font:700 14px var(--f-head);cursor:pointer}
+.go:disabled{opacity:.5;cursor:wait}.go:hover:not(:disabled){filter:brightness(1.08)}
+#msg{margin:12px 0;color:var(--ink2);white-space:pre-wrap;font-size:14px}#msg.err{color:var(--red)}
+.dl{display:flex;gap:10px;flex-wrap:wrap;margin:8px 0}.dl a{border:1px solid var(--neon);color:var(--neon);padding:7px 14px;text-decoration:none;font:600 13px var(--f-head)}.dl a:hover{background:rgba(175,255,0,.1)}
+iframe{width:100%;height:82vh;border:1px solid var(--line);background:#000}[hidden]{display:none!important}
+footer{color:var(--mut);font-size:12.5px;margin-top:24px;border-top:1px solid var(--line);padding-top:14px}footer b{color:var(--neon);font-weight:600}
+</style></head><body><main>
+<header>__LOGOIMG__<h1>Noise<em>Diff</em><small>v__VER__</small></h1></header>
+<p class="sub">Noise-aware authorization testing. Runs only on this computer.</p>
+<div class="warn">Authorized targets only. Requests go from your computer to the hosts you list under Scope, nothing else. Nothing is saved to disk.</div>
+
+<div class="card"><h2>1. What do you want to do?</h2>
+<div class="seg" id="modeSeg"><button class="on" data-v="compare">Compare</button><button data-v="retest">Retest</button></div>
+<div class="hint" id="modeHint">Compare: test whether another user can read the owner's data.</div>
+<div id="prevBox" hidden><label>Earlier results <small>the results.json you downloaded after the first run</small></label>
+<div class="seg" id="prevSeg"><button class="on" data-v="session">Last run in this session</button><button data-v="upload">Upload results.json</button></div>
+<div id="prevSessionNote" class="hint"></div><input type="file" id="prevFile" accept=".json,application/json" hidden></div></div>
+
+<div class="card"><h2>2. Requests</h2>
+<div class="seg" id="srcSeg"><button class="on" data-v="paste">Paste request</button><button data-v="har">Import HAR file</button></div>
+<div id="pasteBox"><label>Requests <small>raw HTTP or curl, using the owner's own object. Separate several with a line that has only ###</small></label>
+<textarea id="reqs" spellcheck="false" placeholder="GET /api/orders/1042 HTTP/1.1&#10;Host: app.example.test&#10;Accept: application/json"></textarea></div>
+<div id="harBox" hidden><label>HAR file <small>Browser DevTools, Network tab, Save all as HAR</small></label><input type="file" id="harFile" accept=".har,.json,application/json">
+<div class="hint" id="harInfo">Only read-only requests are imported (GET and GraphQL queries). Hosts outside Scope are skipped. Saved tokens and cookies are removed.</div>
+<label>Only URLs containing <small>optional, for example /api/</small></label><input type="text" id="harFilter" placeholder="/api/">
+<div class="chk"><input type="checkbox" id="harUnsafe"><label for="harUnsafe">Also import POST, PUT, PATCH, DELETE and GraphQL mutations
+<div class="danger">Each request is sent several times. A repeated write can change real data. Labs you can reset only.</div></label></div></div></div>
+
+<div class="card"><h2>3. Two users</h2><div class="grid">
+<div><label>Owner credentials <small>one header per line</small></label><textarea id="owner" spellcheck="false" placeholder="Authorization: Bearer OWNER_TOKEN"></textarea></div>
+<div><label>Other user credentials <small>one header per line</small></label><textarea id="other" spellcheck="false" placeholder="Authorization: Bearer OTHER_TOKEN"></textarea></div></div></div>
+
+<div class="card"><h2>4. Scope and options</h2><div class="row">
+<div style="flex:2"><label>Scope: allowed hosts <small>required, comma separated</small></label><input type="text" id="allow" placeholder="app.example.test"></div>
+<div><label>Scheme <small>for pasted requests</small></label><select id="scheme"><option>https</option><option>http</option></select></div>
+<div><label>Baseline requests</label><input type="number" id="baseline" min="2" max="10" value="4"></div>
+<div><label>Delay (seconds)</label><input type="number" id="delay" min="0" step="0.1" value="0.5"></div></div>
+<div class="chk"><input type="checkbox" id="anon" checked><label for="anon">Also send without credentials (detects public data)</label></div>
+<div class="chk"><input type="checkbox" id="show"><label for="show">Show real values <span class="hint">(default: masked)</span></label></div></div>
+
+<button class="go" id="go">Run test</button><div id="msg"></div>
+<div class="dl" id="dl" hidden></div><iframe id="out" hidden sandbox="" title="report"></iframe>
+<footer>__FOOTER__</footer>
 <script nonce="__NONCE__">
-const T="__TOKEN__",$=id=>document.getElementById(id);
-$("go").onclick=async()=>{const b=$("go"),m=$("msg");m.className="";m.textContent="Running... this sends several requests per endpoint.";b.disabled=true;$("out").hidden=true;
-try{const r=await fetch("/api/run",{method:"POST",headers:{"Content-Type":"application/json","X-NoiseDiff-Token":T},body:JSON.stringify({
-requests:$("reqs").value,owner:$("owner").value,other:$("other").value,allow:$("allow").value,scheme:$("scheme").value,
-baseline:+$("baseline").value,delay:+$("delay").value,check_anonymous:$("anon").checked,show_values:$("show").checked})});
-const d=await r.json();if(!r.ok)throw new Error(d.error||r.status);
-m.textContent=d.summary+"\nNoiseDiff only suggests. Confirm every result by hand.";
-$("out").src="/report?t="+encodeURIComponent(T)+"&v="+Date.now();$("out").hidden=false;
+const T="__TOKEN__",$=id=>document.getElementById(id);let mode="compare",src="paste",prev="session",harText=null,prevJson=null,hasSession=false;
+function seg(id,fn){const el=$(id);el.onclick=e=>{const b=e.target.closest("button");if(!b)return;[...el.children].forEach(x=>x.classList.toggle("on",x===b));fn(b.dataset.v)}}
+const HINT={compare:"Compare: test whether another user can read the owner's data.",retest:"Retest: run the same tests again after a fix and see what is fixed, still open or regressed."};
+function refresh(){$("prevBox").hidden=mode!=="retest";$("modeHint").textContent=HINT[mode];$("pasteBox").hidden=src!=="paste";$("harBox").hidden=src!=="har";
+$("prevFile").hidden=prev!=="upload";$("prevSessionNote").hidden=prev!=="session";
+$("prevSessionNote").textContent=hasSession?"The previous run from this window will be used as 'before'.":"No earlier run in this session yet. Run Compare first, or upload a results.json.";
+$("go").textContent=mode==="retest"?"Run retest":"Run test"}
+seg("modeSeg",v=>{mode=v;refresh()});seg("srcSeg",v=>{src=v;refresh()});seg("prevSeg",v=>{prev=v;refresh()});
+const readText=f=>new Promise((ok,no)=>{const r=new FileReader();r.onload=()=>ok(r.result);r.onerror=()=>no(r.error);r.readAsText(f)});
+$("harFile").onchange=async e=>{const f=e.target.files[0];harText=null;if(!f)return;try{harText=await readText(f);const n=((JSON.parse(harText).log||{}).entries||[]).length;
+$("harInfo").textContent=f.name+": "+n+" entries loaded. Only safe requests inside Scope will be used."}catch(x){harText=null;$("harInfo").textContent="That file could not be read as a HAR file."}};
+$("prevFile").onchange=async e=>{const f=e.target.files[0];prevJson=null;if(!f)return;try{prevJson=JSON.parse(await readText(f))}catch(x){$("msg").className="err";$("msg").textContent="That is not a valid results.json."}};
+$("go").onclick=async()=>{const b=$("go"),m=$("msg");m.className="";m.textContent="Running... several requests are sent per endpoint.";b.disabled=true;$("out").hidden=true;$("dl").hidden=true;
+try{const body={mode,source:src,requests:$("reqs").value,har:src==="har"?harText:null,har_filter:$("harFilter").value,har_include_unsafe:$("harUnsafe").checked,
+previous:mode==="retest"&&prev==="upload"?prevJson:null,previous_from_session:mode==="retest"&&prev==="session",owner:$("owner").value,other:$("other").value,
+allow:$("allow").value,scheme:$("scheme").value,baseline:+$("baseline").value,delay:+$("delay").value,check_anonymous:$("anon").checked,show_values:$("show").checked};
+const r=await fetch("/api/run",{method:"POST",headers:{"Content-Type":"application/json","X-NoiseDiff-Token":T},body:JSON.stringify(body)});
+const d=await r.json();if(!r.ok)throw new Error(d.error||r.status);m.textContent=d.summary;hasSession=true;refresh();
+const q="?t="+encodeURIComponent(T);$("dl").innerHTML='<a href="/download/report.html'+q+'">Download HTML report</a><a href="/download/results.json'+q+'">Download results.json</a>';$("dl").hidden=false;
+$("out").src="/report"+q+"&v="+Date.now();$("out").hidden=false;
 }catch(e){m.className="err";m.textContent="Error: "+e.message}b.disabled=false};
+refresh();
 </script></main></body></html>"""
 
 
@@ -79,6 +127,8 @@ class UIState:
         self.token = secrets.token_urlsafe(24)
         self.port = port
         self.report_html = "<p style='font-family:sans-serif'>No report yet.</p>"
+        self.results_json = None
+        self.last_results = None  # the previous run, kept in memory only, used as 'before' for a retest
         self.lock = threading.Lock()
 
     def host_ok(self, host):
@@ -87,14 +137,35 @@ class UIState:
     def run(self, data):
         """Run the tests described by the form. Returns (summary, report_html). Raises ValueError/ScopeError."""
         scope = Scope([a for a in re.split(r"[,\s]+", str(data.get("allow", ""))) if a])
-        blocks = [b for b in re.split(r"(?m)^\s*###\s*$", str(data.get("requests", ""))) if b.strip()]
-        if not blocks:
-            raise ValueError("Paste at least one request.")
         scheme = "http" if data.get("scheme") == "http" else "https"
-        reqs = [load_request_text(b, scheme) for b in blocks]
+        notes = []
+        if data.get("source") == "har":
+            if not data.get("har"):
+                raise ValueError("Choose a HAR file first.")
+            try:
+                har = json.loads(data["har"])
+            except ValueError:
+                raise ValueError("The HAR file is not valid JSON.")
+            reqs, skipped = parse_har(har, scope=scope, include_unsafe=bool(data.get("har_include_unsafe")),
+                                      url_contains=(data.get("har_filter") or "").strip() or None)
+            left = ", ".join(f"{n} {k.replace('_', ' ')}" for k, n in skipped.items() if n)
+            notes.append(f"HAR: {len(reqs)} request(s) imported" + (f"; skipped {left}." if left else "."))
+            if not reqs:
+                raise ValueError("No usable requests in the HAR file. " + (f"Skipped: {left}." if left else "") +
+                                 " Check Scope, or use the URL filter.")
+        else:
+            blocks = [b for b in re.split(r"(?m)^\s*###\s*$", str(data.get("requests", ""))) if b.strip()]
+            if not blocks:
+                raise ValueError("Paste at least one request.")
+            reqs = [load_request_text(b, scheme) for b in blocks]
         owner, other = _parse_headers(data.get("owner")), _parse_headers(data.get("other"))
         if not owner or not other:
             raise ValueError("Both the owner's and the other user's credentials are needed.")
+        previous = None
+        if data.get("mode") == "retest":
+            previous = data.get("previous") or (self.last_results if data.get("previous_from_session") else None)
+            if not isinstance(previous, dict) or "results" not in previous:
+                raise ValueError("No earlier results. Run Compare first, or upload the results.json from an earlier run.")
         for r in reqs:
             scope.check(r.url)
         ident = {"owner": {"headers": owner}, "other": {"headers": other}}
@@ -103,20 +174,31 @@ class UIState:
                     builtin_noise=True)
         budget = Budget(MAX_REQUESTS_CAP)
         results = []
-        note = ""
         try:
             for r in reqs:
                 results.append(run_test(r, ident, scope, opts, budget))
         except (BudgetExceeded, ScopeError) as e:
-            note = f" Stopped early: {e}"
+            notes.append(f"Stopped early: {e}")
         if not results:
-            raise ValueError(note.strip() or "Nothing was tested.")
+            raise ValueError(" ".join(notes) or "Nothing was tested.")
         meta = {"created": time.strftime("%Y-%m-%d %H:%M"), "allowed": scope.allowed, "requests_sent": budget.used}
         counts = {}
-        for r in results:
-            counts[r["verdict_text"]] = counts.get(r["verdict_text"], 0) + 1
-        summary = f"{len(results)} endpoint(s), {budget.used} request(s). " + "; ".join(f"{n} x {t}" for t, n in counts.items()) + "." + note
-        return summary, render_html(results, meta)
+        if previous is not None:
+            rt = build_retest(previous, results)
+            for st, n in rt["counts"].items():
+                counts[st.replace("_", " ").lower()] = n
+            report = render_retest_html(rt, results, meta)
+        else:
+            for r in results:
+                counts[r["verdict_text"]] = counts.get(r["verdict_text"], 0) + 1
+            report = render_html(results, meta)
+        self.results_json = to_json(results, meta)
+        self.last_results = json.loads(self.results_json)
+        summary = f"{len(results)} endpoint(s), {budget.used} request(s). " + "; ".join(f"{n} x {t}" for t, n in counts.items()) + "."
+        if notes:
+            summary += "\n" + "\n".join(notes)
+        summary += "\nNoiseDiff only suggests. Confirm every result by hand."
+        return summary, report
 
 
 def make_handler(state):
@@ -126,7 +208,7 @@ def make_handler(state):
         def log_message(self, *a):
             pass
 
-        def _send(self, code, body, ctype="text/html; charset=utf-8", csp=None):
+        def _send(self, code, body, ctype="text/html; charset=utf-8", csp=None, extra=None):
             b = body if isinstance(body, bytes) else body.encode("utf-8")
             self.send_response(code)
             self.send_header("Content-Type", ctype)
@@ -137,6 +219,8 @@ def make_handler(state):
             self.send_header("X-Frame-Options", "SAMEORIGIN")
             if csp:
                 self.send_header("Content-Security-Policy", csp)
+            for k, v in (extra or {}).items():
+                self.send_header(k, v)
             self.end_headers()
             self.wfile.write(b)
 
@@ -160,17 +244,26 @@ def make_handler(state):
             u = urlsplit(self.path)
             q = parse_qs(u.query)
             token = (q.get("t") or [""])[0]
-            if u.path not in ("/", "/report") or not self._guard(token):
-                if u.path not in ("/", "/report"):
-                    self._json(404, {"error": "not found"})
+            if u.path not in ("/", "/report", "/download/report.html", "/download/results.json"):
+                return self._json(404, {"error": "not found"})
+            if not self._guard(token):
                 return
             if u.path == "/":
                 nonce = secrets.token_urlsafe(12)
-                page = PAGE.replace("__TOKEN__", state.token).replace("__NONCE__", nonce).replace("__VER__", __version__)
+                page = (PAGE.replace("__FONTS__", font_css()).replace("__VARS__", BRAND_CSS_VARS).replace("__LOGOIMG__", logo_img(40))
+                        .replace("__LOGO__", logo_uri()).replace("__FOOTER__", FOOTER_HTML)
+                        .replace("__TOKEN__", state.token).replace("__NONCE__", nonce).replace("__VER__", __version__))
                 self._send(200, page, csp=f"default-src 'none'; script-src 'nonce-{nonce}'; style-src 'unsafe-inline'; "
-                                           f"connect-src 'self'; frame-src 'self'; form-action 'none'; base-uri 'none'")
+                                          f"font-src data:; img-src data:; connect-src 'self'; frame-src 'self'; form-action 'none'; base-uri 'none'")
+            elif u.path == "/report":
+                self._send(200, state.report_html, csp="default-src 'none'; style-src 'unsafe-inline'; font-src data:; img-src data:; "
+                                                       "frame-ancestors 'self'")
+            elif u.path == "/download/report.html":
+                self._send(200, state.report_html, extra={"Content-Disposition": 'attachment; filename="noisediff-report.html"'})
+            elif state.results_json is None:
+                self._json(404, {"error": "No results yet."})
             else:
-                self._send(200, state.report_html, csp="default-src 'none'; style-src 'unsafe-inline'; frame-ancestors 'self'")
+                self._send(200, state.results_json, "application/json", extra={"Content-Disposition": 'attachment; filename="results.json"'})
 
         def do_POST(self):
             if urlsplit(self.path).path != "/api/run":

@@ -1,6 +1,6 @@
 # NoiseDiff
 
-A noise-aware response differ for authorization testing (BOLA / IDOR). Version 0.2.
+A noise-aware response differ for authorization testing (BOLA / IDOR). Version 0.3.
 
 When you compare what two users get from the same endpoint, timestamps, request ids, CSRF tokens and shuffled lists make almost every response look different. The real signal, "user B received user A's data", gets buried. NoiseDiff learns which fields are noise by repeating the owner's request, hides them, and compares only the real data.
 
@@ -47,6 +47,10 @@ Python 3.9+ and no other dependencies.
 
 The request file must target the **owner's object**, for example `GET /api/orders/1042` where 1042 belongs to the owner.
 
+## New in v0.3
+
+**The web UI now does everything the CLI does.** `noisediff ui` has Compare and Retest modes, pasted requests or a HAR file upload (with URL filter and the unsafe-methods switch), a retest that uses the last run in the same window or an uploaded `results.json`, and download buttons for the HTML report and `results.json`. The UI and the reports carry the Rahimsec branding. Fonts and logo are embedded in the package, so nothing is loaded from the internet. Fonts (Poppins, Space Grotesk, Fira Code) are under the SIL Open Font License.
+
 ## New in v0.2
 
 **Retest mode.** After the developer fixes a bug, run the same tests again and get a before/after report:
@@ -66,7 +70,7 @@ Each endpoint is marked `FIXED`, `STILL VULNERABLE`, `REGRESSED`, `Still safe`, 
 
     noisediff ui            # prints a link with a secret token, then opens your browser
 
-Safety: it binds to `127.0.0.1`, every call needs the random per-run token, the `Host` and `Origin` headers are checked (this blocks other websites and DNS-rebinding), and the same scope guard, request cap and masking as the CLI apply. Nothing is written to disk. The UI covers `compare`; use the CLI for HAR and retest.
+Safety: it binds to `127.0.0.1`, every call needs the random per-run token, the `Host` and `Origin` headers are checked (this blocks other websites and DNS-rebinding), and the same scope guard, request cap and masking as the CLI apply. Nothing is written to disk by the tool: reports and results are only downloaded if you press the buttons. A HAR upload can be large, and the UI accepts up to 30 MB.
 
 **Behaviour change from v0.1:** credentials that are already inside a request (Authorization, Cookie, API-key headers) are always removed before sending. Each identity must supply its own, so a token saved in a request file can never be sent as the other user.
 

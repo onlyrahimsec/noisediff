@@ -4,6 +4,7 @@ import json
 import time
 
 from . import __version__
+from .brand import BRAND_CSS_VARS, FOOTER_HTML, font_css, logo_img
 
 COLORS = {"red": "31", "green": "32", "yellow": "33", "blue": "34", "grey": "90", "bold": "1"}
 VERDICT_COLOR = {"LIKELY_BOLA": "red", "REVIEW": "yellow", "BLOCKED": "green", "DIFFERENT": "green",
@@ -60,17 +61,19 @@ def to_json(results, meta):
                        "meta": meta, "results": results}, indent=2)
 
 
-_CSS = """:root{--bg:#000;--card:#0b0b0b;--line:#2b2b2b;--ink:#eee;--mut:#9a9a9a;--neon:#afff00;--red:#ff5a5a;--yel:#ffb020;--grn:#7ee787;--blu:#6fb1ff}
-*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.55 system-ui,Segoe UI,Arial,sans-serif;padding:32px 20px}
-main{max-width:980px;margin:0 auto}h1{font-size:26px;margin:0 0 4px}h1 em{color:var(--neon);font-style:normal}
+_CSS = BRAND_CSS_VARS + """
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.55 var(--f-body);padding:32px 20px}
+main{max-width:980px;margin:0 auto}.brand{display:flex;align-items:center;gap:14px;margin:0 0 4px}.brand img{display:block}
+h1{font:700 26px var(--f-head);margin:0;letter-spacing:-.01em}h1 em{color:var(--neon);font-style:normal}
 .sub{color:var(--mut);margin-bottom:22px}.card{border:1px solid var(--line);border-left:4px solid var(--neon);background:var(--card);padding:16px 18px;margin:0 0 18px}
-.top{display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;align-items:baseline}.ep{font:600 16px ui-monospace,Consolas,monospace}
-.pill{font:600 12px ui-monospace,Consolas,monospace;padding:3px 10px;border:1px solid currentColor;letter-spacing:.03em}
+.top{display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;align-items:baseline}.ep{font:500 15px var(--f-mono)}
+.pill{font:400 12px var(--f-mono);padding:3px 10px;border:1px solid currentColor;letter-spacing:.03em}
 .LIKELY_BOLA,.ERROR{color:var(--red)}.REVIEW,.INVALID{color:var(--yel)}.BLOCKED,.DIFFERENT{color:var(--grn)}.PUBLIC{color:var(--blu)}
 table{border-collapse:collapse;width:100%;margin:8px 0 12px;font-size:13.5px}th,td{border-bottom:1px solid var(--line);text-align:left;padding:6px 8px;vertical-align:top}
-th{color:var(--mut);font-weight:600}code,td.m{font-family:ui-monospace,Consolas,monospace;word-break:break-all}.mut{color:var(--mut)}
-.note{border:1px solid var(--line);padding:10px 14px;color:var(--mut);margin-top:24px;font-size:13px}.flag{color:var(--red)}
-h3{font-size:13px;text-transform:uppercase;letter-spacing:.06em;color:var(--mut);margin:14px 0 4px}"""
+th{color:var(--mut);font-weight:600}code,td.m{font-family:var(--f-mono);font-size:12.5px;word-break:break-all}.mut{color:var(--mut)}
+.note{border:1px solid var(--line);padding:10px 14px;color:var(--mut);margin-top:24px;font-size:13px}.note b{color:var(--neon);font-weight:600}.flag{color:var(--red)}
+h3{font:600 12px var(--f-head);text-transform:uppercase;letter-spacing:.06em;color:var(--mut);margin:14px 0 4px}"""
+
 
 
 def render_html(results, meta, title="NoiseDiff report"):
@@ -102,12 +105,11 @@ def render_html(results, meta, title="NoiseDiff report"):
         sec.append("</div>")
         rows.append("".join(sec))
     return (f"<!doctype html><html lang='en'><head><meta charset='utf-8'><meta name='viewport' content='width=device-width,initial-scale=1'>"
-            f"<title>{e(title)}</title><style>{_CSS}</style></head><body><main>"
-            f"<h1>Noise<em>Diff</em> report</h1><div class='sub'>{e(meta.get('created', ''))} | {len(results)} endpoint(s) | "
+            f"<title>{e(title)}</title><style>{font_css()}{_CSS}</style></head><body><main>"
+            f"<div class='brand'>{logo_img()}<h1>Noise<em>Diff</em> report</h1></div><div class='sub'>{e(meta.get('created', ''))} | {len(results)} endpoint(s) | "
             f"{e(str(meta.get('requests_sent', '')))} requests | scope: {e(', '.join(meta.get('allowed', [])))}</div>"
             + "".join(rows) +
-            "<div class='note'>NoiseDiff only suggests where access control may be broken. Confirm every result by hand before reporting it. "
-            "Values are masked by default. Use only on systems you are authorized to test.</div></main></body></html>")
+            "<div class='note'>Values are masked by default. " + FOOTER_HTML + "</div></main></body></html>")
 
 
 # ---- retest reports ----
@@ -145,9 +147,9 @@ def render_retest_html(rt, results, meta):
             f"<tr><td>After</td><td class='m'>{e(r['after'] or '-')}</td><td>{pct(r['after_overlap'])}</td>"
             f"<td>{e(' / '.join(map(str, r.get('after_status') or ['-'])))}</td></tr></table></div>")
     return (f"<!doctype html><html lang='en'><head><meta charset='utf-8'><meta name='viewport' content='width=device-width,initial-scale=1'>"
-            f"<title>NoiseDiff retest report</title><style>{_CSS}{_RT_CSS}</style></head><body><main>"
-            f"<h1>Noise<em>Diff</em> retest report</h1><div class='sub'>{e(meta.get('created', ''))} | compared with run from "
+            f"<title>NoiseDiff retest report</title><style>{font_css()}{_CSS}{_RT_CSS}</style></head><body><main>"
+            f"<div class='brand'>{logo_img()}<h1>Noise<em>Diff</em> retest report</h1></div><div class='sub'>{e(meta.get('created', ''))} | compared with run from "
             f"{e(str(rt.get('previous_created') or 'earlier'))} | {e(str(meta.get('requests_sent', '')))} requests | scope: {e(', '.join(meta.get('allowed', [])))}</div>"
             f"<div class='sum'>{chips}</div>" + "".join(cards) +
             "<div class='note'>A retest shows whether the other user can still read the owner's data. It does not prove the fix is complete: "
-            "confirm by hand and try variations. Values are masked by default. Use only on systems you are authorized to test.</div></main></body></html>")
+            "confirm by hand and try variations. Values are masked by default.<br>" + FOOTER_HTML + "</div></main></body></html>")

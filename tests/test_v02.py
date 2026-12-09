@@ -199,6 +199,51 @@ class UITests(Base):
         self.assertIn("LIKELY BROKEN ACCESS CONTROL", rep)
         self.assertNotIn("alice@example.test", rep)  # masked
 
+    def har_text(self):
+        with open(os.path.join(EX, "sample.har")) as f:
+            return f.read().replace("8099", str(PORT))
+
+    def test_ui_har_retest_and_downloads(self):
+        tok = self.state.token
+        code, body = self.call("/api/run", self.form(source="har", har=self.har_text(), requests=""), token=tok)
+        self.assertEqual(code, 200, body)
+        summary = json.loads(body)["summary"]
+        self.assertIn("HAR: 2 request(s) imported", summary)
+        self.assertIn("2 x LIKELY BROKEN ACCESS CONTROL", summary)
+        code, js = self.call("/download/results.json?t=" + tok)
+        self.assertEqual(code, 200)
+        before = json.loads(js)
+        self.assertEqual(len(before["results"]), 2)
+        lab_server.STATE["fixed"] = True
+        code, body = self.call("/api/run", self.form(mode="retest", previous_from_session=True, source="har", har=self.har_text()), token=tok)
+        self.assertEqual(code, 200, body)
+        self.assertIn("1 x fixed", json.loads(body)["summary"])
+        code, rep = self.call("/download/report.html?t=" + tok)
+        self.assertIn("retest report", rep)
+        self.assertIn("FIXED", rep)
+        # retest from an uploaded results.json
+        lab_server.STATE["fixed"] = False
+        code, body = self.call("/api/run", self.form(mode="retest", previous=before, source="har", har=self.har_text()), token=tok)
+        self.assertEqual(code, 200, body)
+        self.assertIn("still vulnerable", json.loads(body)["summary"])
+
+    def test_ui_errors_are_clear(self):
+        tok = self.state.token
+        code, body = self.call("/api/run", self.form(source="har", har=None), token=tok)
+        self.assertEqual(code, 400)
+        code, body = self.call("/api/run", self.form(source="har", har="not json"), token=tok)
+        self.assertEqual(code, 400)
+        code, body = self.call("/api/run", self.form(mode="retest", previous={"x": 1}), token=tok)
+        self.assertEqual(code, 400)
+        self.assertIn("results.json", body)
+
+    def test_branding_embedded_and_no_external_loads(self):
+        code, page = self.call("/?t=" + self.state.token)
+        self.assertIn("data:image/png;base64,", page)
+        self.assertIn("data:font/woff2;base64,", page)
+        self.assertNotIn("googleapis", page)
+        self.assertNotIn("http://", page.replace("http://127.0.0.1", ""))
+
     def test_scope_enforced_in_ui(self):
         code, body = self.call("/api/run", self.form(allow="other.test"), token=self.state.token)
         self.assertEqual(code, 400)
