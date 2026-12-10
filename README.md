@@ -11,6 +11,7 @@ It learns which parts of an API response change on their own, hides them, and sh
   <img alt="python" src="https://img.shields.io/badge/python-3.9%2B-afff00?labelColor=000">
   <img alt="dependencies" src="https://img.shields.io/badge/dependencies-none-afff00?labelColor=000">
   <img alt="license" src="https://img.shields.io/badge/license-MIT-afff00?labelColor=000">
+  <a href="https://github.com/onlyrahimsec/noisediff/actions/workflows/tests.yml"><img alt="tests" src="https://github.com/onlyrahimsec/noisediff/actions/workflows/tests.yml/badge.svg"></a>
 </p>
 
 <p align="center">
@@ -18,6 +19,11 @@ It learns which parts of an API response change on their own, hides them, and sh
   <a href="#install-and-run-in-5-minutes">Install</a> ·
   <a href="docs/USAGE.md">Full usage</a> ·
   <a href="CHANGELOG.md">Changelog</a>
+</p>
+
+<p align="center">
+  <img src="docs/images/result_bola.png" alt="NoiseDiff finding a broken access control bug on a practice API" width="70%"><br>
+  <sub>A real finding on a practice API: Bob received Alice's private book. Credentials are hidden in this screenshot.</sub>
 </p>
 
 > **Authorized testing only.** Use NoiseDiff on systems you own or have written permission to test. It will not send a single request unless you give it an allowed host.
@@ -84,9 +90,8 @@ It also has **Retest mode**: after a developer fixes a bug, run the same tests a
 ## What I have tested (and what I have not)
 
 <p align="center">
-  <img src="docs/images/compare_result.png" alt="NoiseDiff finding on VAmPI" width="46%">
-  <img src="docs/images/retest_result.png" alt="NoiseDiff retest: 1 fixed, 2 still safe" width="46%"><br>
-  <sub>Left: a BOLA finding on VAmPI (Bob read Alice's book). Right: the retest after switching VAmPI to secure mode: 1 fixed, 2 still safe. Tokens are hidden.</sub>
+  <img src="docs/images/result_retest.png" alt="NoiseDiff retest: 1 fixed, 2 still safe" width="70%"><br>
+  <sub>The retest after switching VAmPI to its secure mode: 1 fixed, 2 still safe (the book endpoint now returns 404 for the other user). Credentials are hidden.</sub>
 </p>
 
 | Test | Result |
@@ -177,7 +182,7 @@ Click **Run test**. You should see **LIKELY BROKEN ACCESS CONTROL (BOLA)** and n
 
 ## Contributing
 
-Run it on other practice apps and tell me what it caught or missed, share examples of noisy responses, report confusing messages, or translate the guide (a Bengali version is a natural next step). Open an issue or a pull request. Run the tests with:
+Run it on other practice apps and tell me what it caught or missed, share examples of noisy responses, report confusing messages, or translate the guide (a Bengali version is a natural next step). See [CONTRIBUTING.md](CONTRIBUTING.md). To report a problem in NoiseDiff itself, see [SECURITY.md](SECURITY.md). Run the tests with:
 
 ```bash
 python -m unittest discover -s tests
