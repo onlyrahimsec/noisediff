@@ -1,113 +1,193 @@
-# NoiseDiff
+<p align="center">
+  <img src="docs/images/logo.png" alt="Rahimsec logo" width="90">
+</p>
 
-A noise-aware response differ for authorization testing (BOLA / IDOR). Version 0.3.
+<h1 align="center">NoiseDiff</h1>
+<p align="center"><b>A noise-aware response differ for BOLA / IDOR testing.</b><br>
+It learns which parts of an API response change on their own, hides them, and shows you what is left.</p>
 
-When you compare what two users get from the same endpoint, timestamps, request ids, CSRF tokens and shuffled lists make almost every response look different. The real signal, "user B received user A's data", gets buried. NoiseDiff learns which fields are noise by repeating the owner's request, hides them, and compares only the real data.
+<p align="center">
+  <img alt="version" src="https://img.shields.io/badge/version-0.3.0-afff00?labelColor=000">
+  <img alt="python" src="https://img.shields.io/badge/python-3.9%2B-afff00?labelColor=000">
+  <img alt="dependencies" src="https://img.shields.io/badge/dependencies-none-afff00?labelColor=000">
+  <img alt="license" src="https://img.shields.io/badge/license-MIT-afff00?labelColor=000">
+</p>
 
-> **Authorized testing only.** Use NoiseDiff on systems you own or have written permission to test. It never sends a request without an explicit `--allow` scope, and it never follows redirects.
+<p align="center">
+  <a href="docs/NoiseDiff_Beginner_Guide.pdf"><b>Beginner's guide (PDF, step by step)</b></a> ·
+  <a href="#install-and-run-in-5-minutes">Install</a> ·
+  <a href="docs/USAGE.md">Full usage</a> ·
+  <a href="CHANGELOG.md">Changelog</a>
+</p>
+
+> **Authorized testing only.** Use NoiseDiff on systems you own or have written permission to test. It will not send a single request unless you give it an allowed host.
+
+---
+
+## Why I built this
+
+**The bug.** Broken Object Level Authorization (BOLA, also called IDOR) is number one in the OWASP API Security Top 10. User Bob opens `/orders/1042`, which belongs to Alice, and the app returns it. The test is simple: send the same request as two users and compare the answers.
+
+**The problem.** In real apps, two identical requests never return identical answers. Timestamps, request IDs, CSRF tokens and shuffled lists change every time. So the comparison says "different" even when Bob received Alice's private data, and the real finding gets buried in noise. Testers then waste time reading differences by eye.
+
+**The idea.** Ask the same question a few times as the same user. Whatever changes is noise. Hide it. Compare the two users on what is left.
+
+**Where I stand honestly.** I did this during the 90-day *Career Crackerz* challenge, because I want a full-time offensive security job and a working tool shows more than a certificate. Before building, I looked at what exists (Diffuzz, httpdiff, respdiff, Keploy's noise handling, Burp Comparer, Autorize, Auth Analyzer). I did **not** find a popular noise-learning differ made for pentesters. I do not claim it is the first of its kind. If you know a tool that already does this, please open an issue and I will link it here.
+
+**About the code.** I am a penetration tester, not a software developer. The idea, the requirements, the safety rules and all the testing are mine. The code was written with AI assistance, which is why it has 21 automated tests and why I test it by hand before every release.
 
 ## What it does
 
-1. Sends the same request several times as the **owner** and learns which fields change on their own (noise).
-2. Sends the same request as the **other user** (and optionally with no credentials).
-3. Compares the responses field by field, ignoring the noise, with lists matched by `id`/`sku`/`name` instead of position.
-4. Gives a verdict: `LIKELY_BOLA`, `REVIEW`, `BLOCKED`, `PUBLIC`, `DIFFERENT`, `INVALID` or `ERROR`.
+<p align="center">
+  <img src="docs/images/lab_report.png" alt="NoiseDiff report on the built-in lab" width="75%"><br>
+  <sub>A report from the built-in lab. 5 raw differences, 4 learned as noise. The remaining data matches the owner's 100%, so the verdict is LIKELY BOLA.</sub>
+</p>
 
-It only suggests. Confirm every result by hand before you report it.
+1. **Owner x4.** Sends the owner's request several times and learns which fields change by themselves.
+2. **Other user.** Sends the same request as the other user, and optionally with no login at all.
+3. **Compare.** Matches fields by path (lists by `id`, `uuid`, `key`, `slug`, `sku`, `name`) and ignores the noise.
+4. **Verdict.**
 
-## Install
-
-Python 3.9+ and no other dependencies.
-
-    pip install .
-    # or run without installing:
-    PYTHONPATH=src python -m noisediff --help
-
-## Try it on the built-in lab (safe, local)
-
-    python examples/lab_server.py            # terminal 1, listens on 127.0.0.1:8099 only
-    # the lab also has /__lab/fix and /__lab/unfix to simulate a developer fix for retest demos
-    noisediff compare --identities examples/identities.json --allow 127.0.0.1 --scheme http \
-        --req-dir examples/requests --check-anonymous --html report.html --json results.json
-
-## Use it on your own target
-
-1. Save a request from Burp (Save item / Copy to file) or paste a `curl` command into a file. It does not need to contain a token.
-2. Create `identities.json`:
-
-        {
-          "owner": {"headers": {"Authorization": "Bearer OWNER_TOKEN"}},
-          "other": {"headers": {"Authorization": "Bearer OTHER_TOKEN"}}
-        }
-
-   Cookies work too: `{"cookie": "session=abc"}`.
-3. Run it, with the host you are allowed to test:
-
-        noisediff compare --req orders.req --identities identities.json --allow app.example.test
-
-The request file must target the **owner's object**, for example `GET /api/orders/1042` where 1042 belongs to the owner.
-
-## New in v0.3
-
-**The web UI now does everything the CLI does.** `noisediff ui` has Compare and Retest modes, pasted requests or a HAR file upload (with URL filter and the unsafe-methods switch), a retest that uses the last run in the same window or an uploaded `results.json`, and download buttons for the HTML report and `results.json`. The UI and the reports carry the Rahimsec branding. Fonts and logo are embedded in the package, so nothing is loaded from the internet. Fonts (Poppins, Space Grotesk, Fira Code) are under the SIL Open Font License.
-
-## New in v0.2
-
-**Retest mode.** After the developer fixes a bug, run the same tests again and get a before/after report:
-
-    noisediff compare --har app.har --identities identities.json --allow app.example.test --json before.json
-    noisediff retest  --har app.har --identities identities.json --allow app.example.test --previous before.json --retest-html retest.html
-
-Each endpoint is marked `FIXED`, `STILL VULNERABLE`, `REGRESSED`, `Still safe`, `CHANGED`, `ERROR`, `NEW` or `NOT RETESTED`. Exit code 3 if anything is still open or regressed. A retest is evidence, not proof: confirm by hand and try variations.
-
-**HAR import.** `--har file.har` takes requests from a browser or proxy capture. Safety defaults: only `GET`/`HEAD` and GraphQL *queries* are kept (every request is repeated several times, so a replayed write could change real data), hosts outside `--allow` are skipped, and saved credentials are always stripped so the identities file is the only source of credentials. `--har-filter /api/` narrows by URL. `--har-include-unsafe` adds writes and mutations: labs only.
-
-**Text and HTML responses.** Non-JSON responses are compared line by line (minified HTML is split per element). Timestamps, UUIDs and tokens are masked, and lines that change between identical requests are treated as noise. Text lines are masked by default because any line may hold personal data.
-
-**GraphQL.** POST bodies with a `query` are recognised, labelled by operation name, and a response with `errors` and no `data` counts as denied.
-
-**Web UI.** `noisediff ui` opens a small page on this computer only:
-
-    noisediff ui            # prints a link with a secret token, then opens your browser
-
-Safety: it binds to `127.0.0.1`, every call needs the random per-run token, the `Host` and `Origin` headers are checked (this blocks other websites and DNS-rebinding), and the same scope guard, request cap and masking as the CLI apply. Nothing is written to disk by the tool: reports and results are only downloaded if you press the buttons. A HAR upload can be large, and the UI accepts up to 30 MB.
-
-**Behaviour change from v0.1:** credentials that are already inside a request (Authorization, Cookie, API-key headers) are always removed before sending. Each identity must supply its own, so a token saved in a request file can never be sent as the other user.
-
-## Options
-
-| Option | Meaning |
+| Verdict | Meaning |
 |---|---|
-| `--allow HOST` | Required. Allowed host. `*.example.test` allows subdomains. Repeatable. |
-| `--baseline N` | Identical owner requests used to learn noise (default 4, minimum 2). |
-| `--delay S` | Seconds between requests (default 0.5). |
-| `--max-requests N` | Hard cap on requests (default 100). |
-| `--check-anonymous` | Also send the request without credentials to spot public data. |
-| `--show-values` | Do not mask values in output. Values are masked by default. |
-| `--html FILE`, `--json FILE` | Write a report. |
-| `--har FILE` | Import requests from a HAR file (read-only requests, credentials stripped). |
-| `--insecure` | Skip TLS verification. Labs only. |
+| `LIKELY_BOLA` | The other user received (almost) the same data as the owner. Check by hand. |
+| `REVIEW` | Part of the data matches. A human should look. |
+| `BLOCKED` | The other user got 401, 403, 404 or a redirect. |
+| `PUBLIC` | A request with no login returned the same data, so it is public, not a finding. |
+| `DIFFERENT` / `INVALID` / `ERROR` | The answers differ, the test was not valid, or the request failed. |
 
-Exit codes: `0` finished, `2` usage or scope error (nothing sent), `3` at least one `LIKELY_BOLA`.
+It also has **Retest mode**: after a developer fixes a bug, run the same tests again and get a before/after report (`FIXED`, `STILL VULNERABLE`, `REGRESSED`, `Still safe`).
 
-## Design choices (and why)
+**It only suggests. Confirm every result by hand before you report it.**
 
-- **Scope guard first.** Every URL is checked against `--allow` before the first request. A blocked URL sends nothing.
-- **No redirects.** A redirect can never take a request outside the allowed scope. A redirect is reported as "likely sent to login".
-- **Noise is learned, not guessed.** Fields that differ between identical requests are noise. A short list of per-request names (`request_id`, `csrf`, `nonce`, `timestamp`...) is a safety net.
-- **Public data check.** If an unauthenticated request returns the same data, the result is `PUBLIC`, not a finding.
-- **Masked by default.** Reports often contain personal data. Sensitive values are masked unless you pass `--show-values`.
+## Challenges I faced, and how I overcame them
 
-## Limits
+| Challenge | What happened | What I did |
+|---|---|---|
+| "What counts as noise?" | A field is noise if it changes between identical requests, but lists can come back in a different order. | Learn noise from repeated owner requests. Match list items by an id-like key instead of position. Keep a short safety net of typical names (`request_id`, `csrf`, `nonce`, `timestamp`). |
+| Hiding too much | My first version masked even harmless values, so reports were useless. | Mask only values that look sensitive. Keep structure visible. Mask everything by default only for free text. |
+| **A credential leak I found in my own tool** | While testing HAR import, I saw that a token saved inside a request could be sent as the *other* user. | Authentication headers are now always removed from request files and HAR files. Each identity supplies its own. I rewrote this and added tests for it. |
+| HAR files are dangerous to replay | Every request is repeated several times, so a replayed "delete" could change real data. | HAR import is read-only by default (GET/HEAD and GraphQL queries). Out-of-scope hosts, static files and duplicates are skipped. |
+| A local web page can be attacked | Any website you visit could try to talk to a tool on `127.0.0.1`. | Binds to `127.0.0.1` only, needs a random per-run token, checks `Host` and `Origin`, uses a CSP, caps body size and runs one test at a time. |
+| A tool can be pointed at the wrong target | A pentest tool that sends requests anywhere is a liability. | Mandatory scope guard (`--allow`), no redirects, request budget, delay. With no allowed host the tool refuses to run. |
+| My practice target would not install | VAmPI crashed on my Python 3.15 (old SQLAlchemy and Werkzeug). | I stopped patching it and ran it in Docker, which carries the right library versions. |
+| Beginner mistakes in my own guide | Wrong DevTools tab, https instead of http, an expired login token. | I kept every real error and wrote it up in the troubleshooting chapter of the guide. |
+| Proving noise learning honestly | VAmPI returns no noisy fields, so it cannot prove noise learning. | I say so openly. Noise learning is proven on my own lab only. A noisy public app is the next test. |
 
-- Results are heuristics. Public data that is not behind login can still look like `LIKELY_BOLA` if you skip `--check-anonymous`.
-- Text/HTML comparison is line based and coarser than JSON comparison. Authorization logic that depends on roles or tenants still needs a human.
-- A Burp extension is planned for a later version.
+## Who it is for
 
-## Tests
+- **Pentesters and bug bounty hunters** who compare two accounts and drown in meaningless differences.
+- **Students and beginners** who want to learn BOLA on a lab with a small page and no coding.
+- **Development teams** who want to answer "is it fixed?" with a repeatable before/after report.
+- **Trainers** who want a classroom exercise (the built-in lab and VAmPI).
 
-    python -m unittest discover -s tests
+## What I have tested (and what I have not)
+
+<p align="center">
+  <img src="docs/images/compare_result.png" alt="NoiseDiff finding on VAmPI" width="46%">
+  <img src="docs/images/retest_result.png" alt="NoiseDiff retest: 1 fixed, 2 still safe" width="46%"><br>
+  <sub>Left: a BOLA finding on VAmPI (Bob read Alice's book). Right: the retest after switching VAmPI to secure mode: 1 fixed, 2 still safe. Tokens are hidden.</sub>
+</p>
+
+| Test | Result |
+|---|---|
+| Built-in lab (has noise) | `LIKELY_BOLA`; 5 raw differences, 4 learned as noise |
+| [VAmPI](https://github.com/erev0s/VAmPI) compare | `LIKELY_BOLA` on `GET /books/v1/<title>` |
+| HAR import from Chrome DevTools | 3 endpoints imported |
+| VAmPI retest after secure mode | 1 fixed, 2 still safe |
+| Automated tests | 21 passing |
+
+**Honest limits.** Only two practice apps so far. VAmPI has no noisy fields, so the noise learning is proven only on my own lab. Results are heuristics, and "Still safe" for a public endpoint means "not a BOLA", not "secure". See [Limits](#limits-and-roadmap).
+
+---
+
+## Install and run in 5 minutes
+
+You need a computer with **Python 3.9 or newer** and Google Chrome. No other packages. A step-by-step version with screenshots is in the **[Beginner's guide (PDF)](docs/NoiseDiff_Beginner_Guide.pdf)**.
+
+**1. Get the code**
+
+Click **Code → Download ZIP** on this page, right-click the ZIP, choose **Extract All**, and open the extracted folder. Or with git:
+
+```bash
+git clone https://github.com/onlyrahimsec/noisediff.git
+cd noisediff
+```
+
+**2. Open a terminal inside that folder**
+
+On Windows, click the address bar of the folder, type `powershell` and press Enter. Typing `dir` should show `src`, `examples` and `README.md`. If you do not see them, you are in the wrong folder (the most common mistake).
+
+**3. Start the web page**
+
+Windows (PowerShell):
+```powershell
+$env:PYTHONPATH = "src"
+python -m noisediff ui
+```
+Linux / macOS:
+```bash
+PYTHONPATH=src python3 -m noisediff ui
+```
+Or install it once with `pip install .` and run `noisediff ui`.
+
+It prints a link with a secret token and opens your browser. Use that exact link.
+
+**4. First test on the built-in lab (safe, on your computer only)**
+
+In a second terminal, in the same folder:
+```bash
+python examples/lab_server.py
+```
+In the page choose **Compare** and fill the boxes:
+
+| Box | Type this |
+|---|---|
+| Requests | `GET /api/orders/1042 HTTP/1.1` then `Host: 127.0.0.1:8099` |
+| Owner credentials | `Authorization: Bearer tokenA` |
+| Other user credentials | `Authorization: Bearer tokenB` |
+| Scope: allowed hosts | `127.0.0.1` |
+| Scheme | `http` |
+
+Click **Run test**. You should see **LIKELY BROKEN ACCESS CONTROL (BOLA)** and noise fields ignored.
+
+**5. Go further**
+
+- A real finding on a deliberately vulnerable API (VAmPI, with Docker), HAR capture, and the retest: follow chapters 6 to 9 of the [guide](docs/NoiseDiff_Beginner_Guide.pdf).
+- Command line, request files, all options: [docs/USAGE.md](docs/USAGE.md).
+- Something went wrong? Chapter 10 of the guide lists the real errors I hit and their fixes.
+
+<p align="center"><img src="docs/images/ui_empty.png" alt="The NoiseDiff page" width="60%"><br><sub>The NoiseDiff page: four numbered boxes.</sub></p>
+
+## Safety by design
+
+- **Scope guard first.** No allowed host, no requests.
+- **No redirects followed**, a request budget and a delay between requests.
+- **Values masked by default** in reports.
+- **Credentials are never read from request files.** Each identity supplies its own.
+- **HAR import is read-only by default.**
+- **The web page listens on `127.0.0.1` only** and needs a per-run secret.
+
+## Limits and roadmap
+
+- It suggests, a human decides. Authorization logic based on roles or tenants still needs a person.
+- Text/HTML comparison is coarser than JSON comparison.
+- BOLA only. Not a scanner.
+- **Next:** test on a noisy practice app (Juice Shop or crAPI) and publish what it catches and misses; small usability fixes (auto-http for `127.0.0.1`, clearer report footer); a Burp Suite extension later.
+
+## Contributing
+
+Run it on other practice apps and tell me what it caught or missed, share examples of noisy responses, report confusing messages, or translate the guide (a Bengali version is a natural next step). Open an issue or a pull request. Run the tests with:
+
+```bash
+python -m unittest discover -s tests
+```
+
+## Author
+
+**Md Rahim Rahman (Rahimsec)**, penetration tester, Bangladesh.
+GitHub: [@onlyrahimsec](https://github.com/onlyrahimsec) · Built as part of the 90-day Career Crackerz challenge.
 
 ## License
 
-MIT
+MIT. The embedded fonts (Poppins, Space Grotesk, Fira Code) are under the SIL Open Font License.
