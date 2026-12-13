@@ -80,6 +80,19 @@ class HarTests(Base):
         self.assertNotIn("Cookie", sent)
         self.assertEqual(sent["Accept"], "a")
 
+    def test_cache_headers_are_not_replayed(self):
+        req = Req("GET", "http://x.test/a", [("If-None-Match", 'W/"abc"'), ("If-Modified-Since", "x"), ("Accept", "a")])
+        sent = dict(apply_identity(req, {"headers": {"Authorization": "Bearer T"}}).headers)
+        self.assertNotIn("If-None-Match", sent)
+        self.assertNotIn("If-Modified-Since", sent)
+        self.assertEqual(sent["Accept"], "a")
+
+    def test_304_owner_gets_a_helpful_invalid(self):
+        from noisediff.classify import classify, INVALID
+        verdict, why = classify(304, 304, None)
+        self.assertEqual(verdict, INVALID)
+        self.assertIn("Disable cache", why)
+
     def test_har_run(self):
         code, data, _ = self.cli("compare", "--har", self.har())
         self.assertEqual([r["verdict"] for r in data["results"]], ["LIKELY_BOLA", "LIKELY_BOLA"])

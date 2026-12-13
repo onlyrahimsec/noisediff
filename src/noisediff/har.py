@@ -3,11 +3,11 @@ import json
 import os
 from urllib.parse import urlsplit
 
-from .requests_io import AUTH_HEADERS, Req, graphql_operation
+from .requests_io import AUTH_HEADERS, CONDITIONAL_HEADERS, Req, graphql_operation
 
 SAFE_METHODS = ("GET", "HEAD")
 STATIC_EXT = (".js", ".css", ".png", ".jpg", ".jpeg", ".gif", ".svg", ".ico", ".woff", ".woff2", ".ttf", ".map", ".webp", ".mp4", ".mp3")
-_DROP = {"host", "content-length", "connection", "accept-encoding", "pragma", "cache-control", "origin", "referer"} | set(AUTH_HEADERS)
+_DROP = {"host", "content-length", "connection", "accept-encoding", "pragma", "cache-control", "origin", "referer"} | set(AUTH_HEADERS) | set(CONDITIONAL_HEADERS)
 
 
 def _is_graphql_query(req):

@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.3.1
+- Cache headers copied from a browser (`If-None-Match`, `If-Modified-Since` and similar) are no longer replayed. They made servers answer `304 Not Modified` with no body, which gave an INVALID result on the first Juice Shop test.
+- A `304` from the owner now explains the cause and the fix ("Disable cache" in DevTools).
+- The report footer no longer says values are masked when "Show real values" was ticked.
+
 ## 0.3.0
 - The web UI (`noisediff ui`) now does everything the CLI does: Compare and Retest modes, pasted requests or HAR upload (URL filter, unsafe-methods switch), retest from the last run or an uploaded `results.json`, download buttons for the HTML report and `results.json`.
 - Rahimsec branding in the UI and reports. Fonts and logo are embedded, nothing is loaded from the internet.

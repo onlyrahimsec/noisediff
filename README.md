@@ -7,7 +7,7 @@
 It learns which parts of an API response change on their own, hides them, and shows you what is left.</p>
 
 <p align="center">
-  <img alt="version" src="https://img.shields.io/badge/version-0.3.0-afff00?labelColor=000">
+  <img alt="version" src="https://img.shields.io/badge/version-0.3.1-afff00?labelColor=000">
   <img alt="python" src="https://img.shields.io/badge/python-3.9%2B-afff00?labelColor=000">
   <img alt="dependencies" src="https://img.shields.io/badge/dependencies-none-afff00?labelColor=000">
   <img alt="license" src="https://img.shields.io/badge/license-MIT-afff00?labelColor=000">
@@ -40,7 +40,7 @@ It learns which parts of an API response change on their own, hides them, and sh
 
 **Where I stand honestly.** I did this during the 90-day *Career Crackerz* challenge, because I want a full-time offensive security job and a working tool shows more than a certificate. Before building, I looked at what exists (Diffuzz, httpdiff, respdiff, Keploy's noise handling, Burp Comparer, Autorize, Auth Analyzer). I did **not** find a popular noise-learning differ made for pentesters. I do not claim it is the first of its kind. If you know a tool that already does this, please open an issue and I will link it here.
 
-**About the code.** I am a penetration tester, not a software developer. The idea, the requirements, the safety rules and all the testing are mine. The code was written with AI assistance, which is why it has 21 automated tests and why I test it by hand before every release.
+**About the code.** I am a penetration tester, not a software developer. The idea, the requirements, the safety rules and all the testing are mine. The code was written with AI assistance, which is why it has 23 automated tests and why I test it by hand before every release.
 
 ## What it does
 
@@ -100,9 +100,10 @@ It also has **Retest mode**: after a developer fixes a bug, run the same tests a
 | [VAmPI](https://github.com/erev0s/VAmPI) compare | `LIKELY_BOLA` on `GET /books/v1/<title>` |
 | HAR import from Chrome DevTools | 3 endpoints imported |
 | VAmPI retest after secure mode | 1 fixed, 2 still safe |
-| Automated tests | 21 passing |
+| [OWASP Juice Shop](https://github.com/juice-shop/juice-shop) (a noisier app) | `LIKELY_BOLA` on `GET /rest/basket/<id>`: Bob received Alice's basket, a request with no login got 401; 5 public endpoints correctly marked public |
+| Automated tests | 23 passing |
 
-**Honest limits.** Only two practice apps so far. VAmPI has no noisy fields, so the noise learning is proven only on my own lab. Results are heuristics, and "Still safe" for a public endpoint means "not a BOLA", not "secure". See [Limits](#limits-and-roadmap).
+**Honest limits.** Three practice apps so far (my own lab, VAmPI, Juice Shop). VAmPI and the Juice Shop basket endpoint have no noisy fields, so the noise learning is proven only on my own lab. On Juice Shop it also hid a changing session ID in the socket.io handshake, which is not an authorization test. Results are heuristics, and "Still safe" for a public endpoint means "not a BOLA", not "secure". See [Limits](#limits-and-roadmap).
 
 ---
 

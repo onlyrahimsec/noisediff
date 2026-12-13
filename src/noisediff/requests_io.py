@@ -106,6 +106,8 @@ def load_request(path, scheme="https"):
 
 # ---- identities ----
 AUTH_HEADERS = ("authorization", "cookie", "x-api-key", "x-auth-token", "x-access-token", "proxy-authorization")
+# Cache validators copied from a browser make the server answer 304 with no body, so they are never replayed.
+CONDITIONAL_HEADERS = ("if-none-match", "if-modified-since", "if-match", "if-unmodified-since", "if-range")
 
 
 def load_identities(path):
@@ -125,7 +127,7 @@ def apply_identity(req, identity):
     Each identity must supply its own credentials. "anonymous": true sends none.
     """
     identity = identity or {}
-    drop = {h.lower() for h in identity.get("remove", [])} | set(AUTH_HEADERS)
+    drop = {h.lower() for h in identity.get("remove", [])} | set(AUTH_HEADERS) | set(CONDITIONAL_HEADERS)
     set_headers = dict(identity.get("headers", {}))
     if identity.get("cookie"):
         set_headers["Cookie"] = identity["cookie"]

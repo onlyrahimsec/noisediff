@@ -56,6 +56,9 @@ def classify(owner_status, other_status, diff, anon_diff=None, anon_status=None,
     ok = lambda s: 200 <= s < 300
     if owner_status == 0 or other_status == 0:
         return ERROR, "A request failed or timed out."
+    if owner_status == 304:
+        return INVALID, ("Owner got 304 Not Modified, so no data came back to compare. The request probably carried cache headers "
+                         "(If-None-Match). Capture the HAR again with 'Disable cache' ticked in DevTools.")
     if not ok(owner_status):
         return INVALID, f"Owner got status {owner_status}. Check the owner's token and the request."
     if other_status in (301, 302, 303, 307, 308):

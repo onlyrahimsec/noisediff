@@ -109,7 +109,7 @@ def render_html(results, meta, title="NoiseDiff report"):
             f"<div class='brand'>{logo_img()}<h1>Noise<em>Diff</em> report</h1></div><div class='sub'>{e(meta.get('created', ''))} | {len(results)} endpoint(s) | "
             f"{e(str(meta.get('requests_sent', '')))} requests | scope: {e(', '.join(meta.get('allowed', [])))}</div>"
             + "".join(rows) +
-            "<div class='note'>Values are masked by default. " + FOOTER_HTML + "</div></main></body></html>")
+            "<div class='note'>Values are masked unless 'Show real values' was ticked. " + FOOTER_HTML + "</div></main></body></html>")
 
 
 # ---- retest reports ----
@@ -152,4 +152,4 @@ def render_retest_html(rt, results, meta):
             f"{e(str(rt.get('previous_created') or 'earlier'))} | {e(str(meta.get('requests_sent', '')))} requests | scope: {e(', '.join(meta.get('allowed', [])))}</div>"
             f"<div class='sum'>{chips}</div>" + "".join(cards) +
             "<div class='note'>A retest shows whether the other user can still read the owner's data. It does not prove the fix is complete: "
-            "confirm by hand and try variations. Values are masked by default.<br>" + FOOTER_HTML + "</div></main></body></html>")
+            "confirm by hand and try variations. Values are masked unless 'Show real values' was ticked.<br>" + FOOTER_HTML + "</div></main></body></html>")
