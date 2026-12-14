@@ -110,6 +110,54 @@ AUTH_HEADERS = ("authorization", "cookie", "x-api-key", "x-auth-token", "x-acces
 CONDITIONAL_HEADERS = ("if-none-match", "if-modified-since", "if-match", "if-unmodified-since", "if-range")
 
 
+_HEADER_LINE = re.compile(r"^\s*([!#$%&'*+.^_`|~0-9A-Za-z-]+)\s*:\s*(.*)$")
+
+
+def parse_credentials(text, who="credentials"):
+    """Turn what a person pasted into headers. Returns (headers dict, notes list).
+
+    Accepted, so a beginner cannot easily get it wrong:
+      - only the token (eyJ...)                       -> Authorization: Bearer <token>
+      - Bearer <token>                                -> Authorization: Bearer <token>
+      - full header lines (Authorization: Bearer ..., Cookie: a=b)
+      - a header split over several lines, as DevTools copies it (Authorization: / Bearer / eyJ...), which is joined
+    """
+    notes, headers, current, bare = [], {}, None, []
+    for raw in (text or "").splitlines():
+        line = raw.strip()
+        if not line:
+            continue
+        m = _HEADER_LINE.match(line)
+        if m:
+            current = m.group(1)
+            headers[current] = m.group(2).strip()
+        elif current is not None:
+            headers[current] = (headers[current] + " " + line).strip()
+            notes.append(f"{who}: joined a header that was split over several lines.")
+        else:
+            bare.append(line)
+    for k in list(headers):
+        headers[k] = " ".join(headers[k].split())
+        if not headers[k]:
+            raise ValueError(f"{who}: the header '{k}' has no value. Paste only the token, or write 'Authorization: Bearer <token>' on ONE line.")
+    if bare:
+        text_bare = " ".join(" ".join(bare).split())
+        has_auth = any(k.lower() == "authorization" for k in headers)
+        if has_auth:
+            raise ValueError(f"{who}: could not understand the extra line '{text_bare[:30]}...'. Paste only the token, or one full header per line.")
+        low = text_bare.lower()
+        if low.startswith(("bearer ", "basic ")):
+            headers["Authorization"] = text_bare
+            notes.append(f"{who}: added the 'Authorization:' name for you.")
+        elif " " not in text_bare and not re.search(r"[A-Za-z0-9_-]+=[^=]", text_bare):
+            headers["Authorization"] = "Bearer " + text_bare
+            notes.append(f"{who}: added 'Authorization: Bearer' in front of the pasted token.")
+        else:
+            raise ValueError(f"{who}: could not understand this. Paste only the token, or write a full header such as "
+                             f"'Cookie: session=abc' (one header per line).")
+    return headers, notes
+
+
 def load_identities(path):
     with open(path, "r", encoding="utf-8") as f:
         data = json.load(f)

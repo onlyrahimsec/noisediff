@@ -19,7 +19,7 @@ from .brand import BRAND_CSS_VARS, FOOTER_HTML, font_css, logo_img, logo_uri
 from .har import parse_har
 from .report import render_html, render_retest_html, to_json
 from .retest import build_retest
-from .requests_io import load_request_text
+from .requests_io import load_request_text, parse_credentials
 from .runner import Budget, BudgetExceeded, run_test
 from .scope import Scope, ScopeError
 
@@ -37,7 +37,9 @@ h1{font:700 28px var(--f-head);margin:0;letter-spacing:-.01em}h1 em{color:var(--
 .card h2{font:600 13px var(--f-head);text-transform:uppercase;letter-spacing:.07em;color:var(--neon);margin:0 0 10px}
 .seg{display:inline-flex;border:1px solid var(--line);margin-bottom:12px}.seg button{background:transparent;color:var(--mut);border:0;padding:8px 16px;font:600 13px var(--f-head);cursor:pointer}
 .seg button.on{background:var(--neon);color:#000}.seg button:not(.on):hover{color:var(--ink)}
-label{display:block;font-weight:600;font-size:13px;margin:12px 0 4px}label small,.hint{color:var(--mut);font-weight:400;font-size:12.5px}
+label{display:block;font-weight:600;font-size:13px;margin:12px 0 4px}label small,.pfx{font:12.5px ui-monospace,monospace;color:var(--mut);background:rgba(127,127,127,.15);padding:4px 8px;border-radius:6px 6px 0 0;margin-top:4px}
+.pfx+textarea{border-top-left-radius:0;border-top-right-radius:0;margin-top:0}
+.hint{color:var(--mut);font-weight:400;font-size:12.5px}
 textarea,input[type=text],input[type=number],select{width:100%;background:#050505;color:var(--ink);border:1px solid var(--line);padding:9px 11px;font:13px var(--f-mono)}
 textarea{min-height:120px;resize:vertical}textarea:focus,input:focus,select:focus{outline:1px solid var(--neon);border-color:var(--neon)}
 input[type=file]{width:100%;background:#050505;border:1px dashed var(--line);padding:14px;color:var(--ink2);font:13px var(--f-body)}
@@ -73,8 +75,9 @@ footer{color:var(--mut);font-size:12.5px;margin-top:24px;border-top:1px solid va
 <div class="danger">Each request is sent several times. A repeated write can change real data. Labs you can reset only.</div></label></div></div></div>
 
 <div class="card"><h2>3. Two users</h2><div class="grid">
-<div><label>Owner credentials <small>one header per line</small></label><textarea id="owner" spellcheck="false" placeholder="Authorization: Bearer OWNER_TOKEN"></textarea></div>
-<div><label>Other user credentials <small>one header per line</small></label><textarea id="other" spellcheck="false" placeholder="Authorization: Bearer OTHER_TOKEN"></textarea></div></div></div>
+<div><label>Owner token <small>paste only the token</small></label><div class="pfx">Authorization: Bearer</div><textarea id="owner" spellcheck="false" placeholder="paste the owner's token here (eyJ...)"></textarea></div>
+<div><label>Other user token <small>paste only the token</small></label><div class="pfx">Authorization: Bearer</div><textarea id="other" spellcheck="false" placeholder="paste the other user's token here (eyJ...)"></textarea></div></div>
+<div class="hint">The words "Authorization: Bearer" are added for you. For a cookie or an API key, write the full line instead, for example <code>Cookie: session=abc</code>.</div></div>
 
 <div class="card"><h2>4. Scope and options</h2><div class="row">
 <div style="flex:2"><label>Scope: allowed hosts <small>required, comma separated</small></label><input type="text" id="allow" placeholder="app.example.test"></div>
@@ -113,13 +116,8 @@ refresh();
 </script></main></body></html>"""
 
 
-def _parse_headers(text):
-    out = {}
-    for line in (text or "").splitlines():
-        if ":" in line and line.strip():
-            k, v = line.split(":", 1)
-            out[k.strip()] = v.strip()
-    return out
+def _parse_headers(text, who="credentials"):
+    return parse_credentials(text, who)
 
 
 class UIState:
@@ -151,16 +149,24 @@ class UIState:
             left = ", ".join(f"{n} {k.replace('_', ' ')}" for k, n in skipped.items() if n)
             notes.append(f"HAR: {len(reqs)} request(s) imported" + (f"; skipped {left}." if left else "."))
             if not reqs:
+                hosts = getattr(skipped, "hosts", {})
+                hint = ""
+                if hosts:
+                    shown = ", ".join(f"{h} ({n})" for h, n in sorted(hosts.items(), key=lambda x: -x[1])[:6])
+                    hint = (f" Hosts outside Scope: {shown}. Add the host you want to Scope "
+                            f"(for example: {sorted(hosts, key=hosts.get, reverse=True)[0].split(':')[0]}).")
                 raise ValueError("No usable requests in the HAR file. " + (f"Skipped: {left}." if left else "") +
-                                 " Check Scope, or use the URL filter.")
+                                 hint + " Or check the URL filter.")
         else:
             blocks = [b for b in re.split(r"(?m)^\s*###\s*$", str(data.get("requests", ""))) if b.strip()]
             if not blocks:
                 raise ValueError("Paste at least one request.")
             reqs = [load_request_text(b, scheme) for b in blocks]
-        owner, other = _parse_headers(data.get("owner")), _parse_headers(data.get("other"))
+        owner, n1 = parse_credentials(data.get("owner"), "Owner")
+        other, n2 = parse_credentials(data.get("other"), "Other user")
+        notes.extend(n1 + n2)
         if not owner or not other:
-            raise ValueError("Both the owner's and the other user's credentials are needed.")
+            raise ValueError("Both the owner's and the other user's credentials are needed. Paste only the token.")
         previous = None
         if data.get("mode") == "retest":
             previous = data.get("previous") or (self.last_results if data.get("previous_from_session") else None)

@@ -26,6 +26,14 @@ def load_har(path, scope=None, include_unsafe=False, url_contains=None):
         return parse_har(json.load(f), scope, include_unsafe, url_contains, source=os.path.basename(path))
 
 
+class SkipCounts(dict):
+    """Counts of skipped entries. `.hosts` says which hosts were out of scope and how many each."""
+
+    def __init__(self, *a, **k):
+        super().__init__(*a, **k)
+        self.hosts = {}
+
+
 def parse_har(data, scope=None, include_unsafe=False, url_contains=None, source="har"):
     """Return (requests, skipped) where skipped counts why entries were left out.
 
@@ -37,7 +45,7 @@ def parse_har(data, scope=None, include_unsafe=False, url_contains=None, source=
     entries = ((data or {}).get("log") or {}).get("entries") if isinstance(data, dict) else None
     if entries is None:
         raise ValueError("Not a HAR file (no log.entries).")
-    skipped = {"out_of_scope": 0, "static": 0, "unsafe_method": 0, "duplicate": 0, "filtered": 0}
+    skipped = SkipCounts({"out_of_scope": 0, "static": 0, "unsafe_method": 0, "duplicate": 0, "filtered": 0})
     seen, out = set(), []
     for e in entries:
         rq = e.get("request") or {}
@@ -46,6 +54,8 @@ def parse_har(data, scope=None, include_unsafe=False, url_contains=None, source=
             continue
         if scope is not None and not scope.allows(url):
             skipped["out_of_scope"] += 1
+            host = urlsplit(url).netloc.lower()
+            skipped.hosts[host] = skipped.hosts.get(host, 0) + 1
             continue
         if urlsplit(url).path.lower().endswith(STATIC_EXT):
             skipped["static"] += 1

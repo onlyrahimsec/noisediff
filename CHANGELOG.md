@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.3.2
+- Token boxes: the UI now shows "Authorization: Bearer" as a fixed label, and you paste only the token. A pasted `Bearer <token>` or a full `Authorization: Bearer <token>` line also works.
+- A header split over several lines (as DevTools copies it: `Authorization:` / `Bearer` / token) is joined automatically. Empty or unreadable credential lines now stop the run with a clear message instead of failing later with a 401.
+- Cookies and API keys still work as full lines, for example `Cookie: session=abc`.
+- When a HAR import finds no usable requests, the error now lists the skipped hosts (for example `localhost:3000 (18)`) and tells you to add the host to Scope.
+- 27 automated tests.
+
 ## 0.3.1
 - Cache headers copied from a browser (`If-None-Match`, `If-Modified-Since` and similar) are no longer replayed. They made servers answer `304 Not Modified` with no body, which gave an INVALID result on the first Juice Shop test.
 - A `304` from the owner now explains the cause and the fix ("Disable cache" in DevTools).

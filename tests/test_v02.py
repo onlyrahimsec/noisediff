@@ -267,3 +267,35 @@ class UITests(Base):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class TestCredentialsAndHosts(unittest.TestCase):
+    def test_bare_token(self):
+        from noisediff.requests_io import parse_credentials
+        h, n = parse_credentials("eyJabc.def.ghi")
+        self.assertEqual(h, {"Authorization": "Bearer eyJabc.def.ghi"})
+        self.assertTrue(n)
+
+    def test_bearer_and_full_line_and_split(self):
+        from noisediff.requests_io import parse_credentials
+        self.assertEqual(parse_credentials("Bearer abc")[0], {"Authorization": "Bearer abc"})
+        self.assertEqual(parse_credentials("Authorization: Bearer abc")[0], {"Authorization": "Bearer abc"})
+        self.assertEqual(parse_credentials("Authorization:\nBearer\nabc")[0], {"Authorization": "Bearer abc"})
+        self.assertEqual(parse_credentials("Cookie: a=b")[0], {"Cookie": "a=b"})
+
+    def test_bad_input_raises(self):
+        from noisediff.requests_io import parse_credentials
+        with self.assertRaises(ValueError):
+            parse_credentials("Authorization:")
+        with self.assertRaises(ValueError):
+            parse_credentials("hello world nonsense")
+
+    def test_har_reports_skipped_hosts(self):
+        import json, tempfile, os
+        from noisediff.har import load_har
+        har = {"log": {"entries": [{"request": {"method": "GET", "url": "http://localhost:3000/rest/x", "headers": []}}] * 3}}
+        p = os.path.join(tempfile.mkdtemp(), "a.har")
+        open(p, "w").write(json.dumps(har))
+        reqs, skipped = load_har(p, scope=Scope(["127.0.0.1"]))
+        self.assertEqual(reqs, [])
+        self.assertEqual(skipped.hosts, {"localhost:3000": 3})

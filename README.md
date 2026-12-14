@@ -7,7 +7,7 @@
 It learns which parts of an API response change on their own, hides them, and shows you what is left.</p>
 
 <p align="center">
-  <img alt="version" src="https://img.shields.io/badge/version-0.3.1-afff00?labelColor=000">
+  <img alt="version" src="https://img.shields.io/badge/version-0.3.2-afff00?labelColor=000">
   <img alt="python" src="https://img.shields.io/badge/python-3.9%2B-afff00?labelColor=000">
   <img alt="dependencies" src="https://img.shields.io/badge/dependencies-none-afff00?labelColor=000">
   <img alt="license" src="https://img.shields.io/badge/license-MIT-afff00?labelColor=000">
@@ -101,7 +101,7 @@ It also has **Retest mode**: after a developer fixes a bug, run the same tests a
 | HAR import from Chrome DevTools | 3 endpoints imported |
 | VAmPI retest after secure mode | 1 fixed, 2 still safe |
 | [OWASP Juice Shop](https://github.com/juice-shop/juice-shop) (a noisier app) | `LIKELY_BOLA` on `GET /rest/basket/<id>`: Bob received Alice's basket, a request with no login got 401; 5 public endpoints correctly marked public |
-| Automated tests | 23 passing |
+| Automated tests | 27 passing |
 
 **Honest limits.** Three practice apps so far (my own lab, VAmPI, Juice Shop). VAmPI and the Juice Shop basket endpoint have no noisy fields, so the noise learning is proven only on my own lab. On Juice Shop it also hid a changing session ID in the socket.io handshake, which is not an authorization test. Results are heuristics, and "Still safe" for a public endpoint means "not a BOLA", not "secure". See [Limits](#limits-and-roadmap).
 
