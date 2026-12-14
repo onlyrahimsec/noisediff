@@ -37,7 +37,7 @@ h1{font:700 28px var(--f-head);margin:0;letter-spacing:-.01em}h1 em{color:var(--
 .card h2{font:600 13px var(--f-head);text-transform:uppercase;letter-spacing:.07em;color:var(--neon);margin:0 0 10px}
 .seg{display:inline-flex;border:1px solid var(--line);margin-bottom:12px}.seg button{background:transparent;color:var(--mut);border:0;padding:8px 16px;font:600 13px var(--f-head);cursor:pointer}
 .seg button.on{background:var(--neon);color:#000}.seg button:not(.on):hover{color:var(--ink)}
-label{display:block;font-weight:600;font-size:13px;margin:12px 0 4px}label small,.pfx{font:12.5px ui-monospace,monospace;color:var(--mut);background:rgba(127,127,127,.15);padding:4px 8px;border-radius:6px 6px 0 0;margin-top:4px}
+label{display:block;font-weight:600;font-size:13px;margin:12px 0 4px}label small{font-weight:400;color:var(--mut);font-size:12px}.pfx{font:12.5px ui-monospace,monospace;color:var(--mut);background:rgba(127,127,127,.15);padding:4px 8px;border-radius:6px 6px 0 0;margin-top:4px}
 .pfx+textarea{border-top-left-radius:0;border-top-right-radius:0;margin-top:0}
 .hint{color:var(--mut);font-weight:400;font-size:12.5px}
 textarea,input[type=text],input[type=number],select{width:100%;background:#050505;color:var(--ink);border:1px solid var(--line);padding:9px 11px;font:13px var(--f-mono)}
