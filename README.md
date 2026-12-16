@@ -7,7 +7,7 @@
 It learns which parts of an API response change on their own, hides them, and shows you what is left.</p>
 
 <p align="center">
-  <img alt="version" src="https://img.shields.io/badge/version-0.3.2-afff00?labelColor=000">
+  <img alt="version" src="https://img.shields.io/badge/version-0.4.0-afff00?labelColor=000">
   <img alt="python" src="https://img.shields.io/badge/python-3.9%2B-afff00?labelColor=000">
   <img alt="dependencies" src="https://img.shields.io/badge/dependencies-none-afff00?labelColor=000">
   <img alt="license" src="https://img.shields.io/badge/license-MIT-afff00?labelColor=000">
@@ -102,10 +102,10 @@ It also has **Retest mode**: after a developer fixes a bug, run the same tests a
 | VAmPI retest after secure mode | 1 fixed, 2 still safe |
 | [OWASP Juice Shop](https://github.com/juice-shop/juice-shop) (a noisier app) | `LIKELY_BOLA` on `GET /rest/basket/<id>`: Bob received Alice's basket, a request with no login got 401; 5 public endpoints correctly marked public |
 | [OWASP crAPI](https://github.com/OWASP/crAPI) | `LIKELY_BOLA` on `GET /identity/api/v2/vehicle/<id>/location`: Bob's token read Alice's vehicle location, email and name; confirmed by hand with curl |
-| [NoisyLab](examples/noisylab/) — a small API I built myself, with a genuinely noisy field | `GET /me`: noise (`request_id`, `server_time`) learned and ignored, real per-user data (name, email) correctly left as a difference, not a false BOLA. `GET /orders/<id>`: `LIKELY_BOLA` found, noisy `served_at` field correctly hidden. `GET /profile/picture`: a field that is both user-specific and random (a signed URL) was learned as noise and excluded, so no false BOLA, but also nothing left to check that field with — a real limit, written up below |
-| Automated tests | 27 passing |
+| [NoisyLab](examples/noisylab/) — a small API I built myself, with genuinely noisy fields | `GET /me`: noise (`request_id`, `server_time`) learned and ignored, real per-user data (name, email) correctly left as a difference, not a false BOLA. `GET /orders/<id>`: `LIKELY_BOLA` found, noisy `served_at` field correctly hidden. `GET /profile/picture`: a field that is both user-specific and random (a signed URL) correctly causes no false BOLA. `GET /profile/picture/buggy`: the same shape, but with a real leak hidden inside that noisy field — now correctly found as `LIKELY_BOLA` (see v0.4.0 below) |
+| Automated tests | 34 passing |
 
-**Honest limits.** Noise learning is now proven on a genuinely noisy endpoint outside my own original lab: NoisyLab's `/me` endpoint has two fields that change on every call, and NoiseDiff correctly separated those from the real per-user fields. VAmPI and the Juice Shop basket and crAPI endpoints I checked still had no noisy fields of their own. A newly found limit: when a field is BOTH user-specific and random on every call (`/profile/picture`'s signed URL), NoiseDiff currently treats the whole field as noise and drops it, so it cannot catch a leak hiding *inside* that field (for example, if the URL's embedded user ID leaked, NoiseDiff would not see it, because it never compares a noisy field's contents, only whether the field itself is stable). Field-level diffing for compound noisy values is on the roadmap. Results are heuristics, and "Still safe" for a public endpoint means "not a BOLA", not "secure". See [Limits](#limits-and-roadmap).
+**Honest limits.** Noise learning is now proven on a genuinely noisy endpoint outside my own original lab: NoisyLab's `/me` endpoint has two fields that change on every call, and NoiseDiff correctly separated those from the real per-user fields. VAmPI and the Juice Shop basket and crAPI endpoints I checked still had no noisy fields of their own. Testing `/profile/picture` found a real limit: a field that is both user-specific and random (a signed URL) used to be dropped whole as noise, so a leak hiding inside it would not be caught. **Fixed in v0.4.0**: NoiseDiff now also splits a URL-shaped value into its scheme, host, path segments and query parameters, and checks the stable parts on their own; `/profile/picture/buggy` proves it catches a leak that the earlier version missed. Results are heuristics, and "Still safe" for a public endpoint means "not a BOLA", not "secure". See [Limits](#limits-and-roadmap).
 
 ---
 
@@ -181,7 +181,8 @@ Click **Run test**. You should see **LIKELY BROKEN ACCESS CONTROL (BOLA)** and n
 - It suggests, a human decides. Authorization logic based on roles or tenants still needs a person.
 - Text/HTML comparison is coarser than JSON comparison.
 - BOLA only. Not a scanner.
-- **Next:** test on a noisy practice app (Juice Shop or crAPI) and publish what it catches and misses; small usability fixes (auto-http for `127.0.0.1`, clearer report footer); a Burp Suite extension later.
+- Compound-field decomposition (v0.4.0) only understands URL-shaped strings (scheme, host, path, query). A composite value in another shape, such as a base64-encoded blob or a custom-delimited string, is still compared as one whole field.
+- **Next:** decide on a Burp Suite extension; keep testing on other noisy practice targets.
 
 ## Contributing
 

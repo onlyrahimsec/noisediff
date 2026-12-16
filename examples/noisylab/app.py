@@ -3,24 +3,30 @@ NoisyLab - a tiny practice API, built to be genuinely noisy.
 
 Why this exists: NoiseDiff's noise-learning had not been proven on anyone
 else's app. VAmPI, Juice Shop's basket endpoint and four crAPI endpoints
-were all static on repeat. This app has THREE endpoints, each testing a
+were all static on repeat. This app has FOUR endpoints, each testing a
 different thing:
 
-  GET /me               - stable per-user data + two fields that change
-                           every call, even for the SAME user (noise:
-                           request_id, server_time)
-  GET /orders/<id>      - a real bug (BOLA): any logged-in user can read
-                           ANY order, not just their own, plus a noisy
-                           served_at timestamp
-  GET /profile/picture  - correctly scoped (no bug): each user gets only
-                           their OWN signed URL, but the signature changes
-                           every call. This is the hard case from Tahir
-                           Younas's comment: a field that is both
-                           user-specific AND semi-random. It should NOT be
-                           learned as noise (because it differs between
-                           owner and other user) and should NOT be flagged
-                           as BOLA (because each user only ever sees their
-                           own data).
+  GET /me                    - stable per-user data + two fields that change
+                                every call, even for the SAME user (noise:
+                                request_id, server_time)
+  GET /orders/<id>           - a real bug (BOLA): any logged-in user can read
+                                ANY order, not just their own, plus a noisy
+                                served_at timestamp
+  GET /profile/picture       - correctly scoped (no bug): each user gets only
+                                their OWN signed URL, but the signature changes
+                                every call. This is the hard case from Tahir
+                                Younas's comment: a field that is both
+                                user-specific AND semi-random. It should NOT be
+                                learned as noise (because it differs between
+                                owner and other user) and should NOT be flagged
+                                as BOLA (because each user only ever sees their
+                                own data).
+  GET /profile/picture/buggy - same shape as /profile/picture, but with a real
+                                bug: the path always embeds Alice's user ID, no
+                                matter who asks. The leak sits inside a field
+                                that is itself noisy end to end (signature,
+                                expiry) - exactly the case NoiseDiff v0.4.0's
+                                compound-field decomposition was built to catch.
 
 Lab only. No real auth, no real signing. Run on localhost and test with
 NoiseDiff's "Paste request" mode.
@@ -95,6 +101,23 @@ def profile_picture():
     exp = int(time.time()) + 300
     return jsonify({
         "url": f"https://cdn.noisylab.test/u/{user['id']}/avatar.jpg?sig={sig}&exp={exp}"
+    })
+
+
+@app.get("/profile/picture/buggy")
+def profile_picture_buggy():
+    # BUG (on purpose): the signature is per-request random like the correct
+    # endpoint above, but the path always embeds Alice's id ("u1"), no
+    # matter who is asking. The leak is hidden INSIDE a field that is
+    # itself noisy (the whole URL changes every call because of sig/exp),
+    # which is exactly the case a whole-field noise filter would miss.
+    user = current_user()
+    if not user:
+        return jsonify({"error": "Unauthorized"}), 401
+    sig = secrets.token_hex(10)
+    exp = int(time.time()) + 300
+    return jsonify({
+        "url": f"https://cdn.noisylab.test/u/u1/avatar.jpg?sig={sig}&exp={exp}"
     })
 
 

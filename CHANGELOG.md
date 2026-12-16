@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.4.0
+- **Compound-field decomposition.** A field that is a URL (a signed download link, for example) used to be treated as noise or not noise as one whole value. If it changed on repeat, the whole thing was dropped, which also hid anything stable inside it, such as a user ID in the path. NoiseDiff now also splits a URL-shaped value into its scheme, host, path segments and query parameters, learns noise for each part separately, and compares the stable parts normally. A leak hiding inside an otherwise-noisy field can now be caught.
+- Found and fixed from a real test: NoisyLab's `/profile/picture/buggy` endpoint embeds the owner's user ID in a signed URL that also has a random signature. Before this fix, NoiseDiff reported "nothing comparable" and missed the leak. After the fix, it correctly reports `LIKELY_BOLA`.
+- Added `examples/noisylab/`, a small practice API built to have genuinely noisy fields, after three real targets (VAmPI, Juice Shop, crAPI) all turned out to be static on repeat for the endpoints checked.
+- 34 automated tests.
+
 ## 0.3.2
 - Token boxes: the UI now shows "Authorization: Bearer" as a fixed label, and you paste only the token. A pasted `Bearer <token>` or a full `Authorization: Bearer <token>` line also works.
 - A header split over several lines (as DevTools copies it: `Authorization:` / `Bearer` / token) is joined automatically. Empty or unreadable credential lines now stop the run with a clear message instead of failing later with a 401.
