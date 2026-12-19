@@ -15,7 +15,8 @@ It learns which parts of an API response change on their own, hides them, and sh
 </p>
 
 <p align="center">
-  <a href="docs/NoiseDiff_Beginner_Guide.pdf"><b>Beginner's guide (PDF, step by step)</b></a> ·
+  <a href="docs/NoiseDiff_Case_Study.pdf"><b>Case study (PDF)</b></a> ·
+  <a href="docs/NoiseDiff_Beginner_Guide.pdf"><b>Beginner's guide (PDF)</b></a> ·
   <a href="#install-and-run-in-5-minutes">Install</a> ·
   <a href="docs/USAGE.md">Full usage</a> ·
   <a href="CHANGELOG.md">Changelog</a>
@@ -30,6 +31,16 @@ It learns which parts of an API response change on their own, hides them, and sh
 
 ---
 
+## Read first
+
+| Document | What it is | Who it is for |
+|---|---|---|
+| 📄 **[Case study: what I got wrong, and what I fixed](docs/NoiseDiff_Case_Study.pdf)** | The honest story of building NoiseDiff: the mistakes I found in my own tool, what three practice apps taught me, admitting noise learning was unproven, building NoisyLab to prove it, and the v0.4.0 fix. 13 pages. | Recruiters, reviewers, anyone who wants to know how I think |
+| 📘 **[Beginner's guide](docs/NoiseDiff_Beginner_Guide.pdf)** | From an empty Windows computer to your first retest report. Every step, real screenshots, and every error I hit with its fix. 29 pages. | Anyone who wants to run the tool |
+| 🛠️ **[Full usage](docs/USAGE.md)** | Command line, request files, every option. | Pentesters who prefer the terminal |
+
+---
+
 ## Why I built this
 
 **The bug.** Broken Object Level Authorization (BOLA, also called IDOR) is number one in the OWASP API Security Top 10. User Bob opens `/orders/1042`, which belongs to Alice, and the app returns it. The test is simple: send the same request as two users and compare the answers.
@@ -40,7 +51,7 @@ It learns which parts of an API response change on their own, hides them, and sh
 
 **Where I stand honestly.** I did this during the 90-day *Career Crackerz* challenge, because I want a full-time offensive security job and a working tool shows more than a certificate. Before building, I looked at what exists (Diffuzz, httpdiff, respdiff, Keploy's noise handling, Burp Comparer, Autorize, Auth Analyzer). I did **not** find a popular noise-learning differ made for pentesters. I do not claim it is the first of its kind. If you know a tool that already does this, please open an issue and I will link it here.
 
-**About the code.** I am a penetration tester, not a software developer. The idea, the requirements, the safety rules and all the testing are mine. The code was written with AI assistance, which is why it has 23 automated tests and why I test it by hand before every release.
+**About the code.** I am a penetration tester, not a software developer. The idea, the requirements, the safety rules and all the testing are mine. The code was written with AI assistance, which is why it has 34 automated tests and why I test it by hand before every release.
 
 ## What it does
 
@@ -51,7 +62,7 @@ It learns which parts of an API response change on their own, hides them, and sh
 
 1. **Owner x4.** Sends the owner's request several times and learns which fields change by themselves.
 2. **Other user.** Sends the same request as the other user, and optionally with no login at all.
-3. **Compare.** Matches fields by path (lists by `id`, `uuid`, `key`, `slug`, `sku`, `name`) and ignores the noise.
+3. **Compare.** Matches fields by path (lists by `id`, `uuid`, `key`, `slug`, `sku`, `name`) and ignores the noise. A URL-shaped value is also split into scheme, host, path segments and query parameters, so noise is learned per part (v0.4.0).
 4. **Verdict.**
 
 | Verdict | Meaning |
@@ -68,6 +79,8 @@ It also has **Retest mode**: after a developer fixes a bug, run the same tests a
 
 ## Challenges I faced, and how I overcame them
 
+The full story, with screenshots, is in the **[case study](docs/NoiseDiff_Case_Study.pdf)**. The short version:
+
 | Challenge | What happened | What I did |
 |---|---|---|
 | "What counts as noise?" | A field is noise if it changes between identical requests, but lists can come back in a different order. | Learn noise from repeated owner requests. Match list items by an id-like key instead of position. Keep a short safety net of typical names (`request_id`, `csrf`, `nonce`, `timestamp`). |
@@ -78,14 +91,18 @@ It also has **Retest mode**: after a developer fixes a bug, run the same tests a
 | A tool can be pointed at the wrong target | A pentest tool that sends requests anywhere is a liability. | Mandatory scope guard (`--allow`), no redirects, request budget, delay. With no allowed host the tool refuses to run. |
 | My practice target would not install | VAmPI crashed on my Python 3.15 (old SQLAlchemy and Werkzeug). | I stopped patching it and ran it in Docker, which carries the right library versions. |
 | Beginner mistakes in my own guide | Wrong DevTools tab, https instead of http, an expired login token. | I kept every real error and wrote it up in the troubleshooting chapter of the guide. |
-| Proving noise learning honestly | VAmPI returns no noisy fields, so it cannot prove noise learning. | I say so openly. Noise learning is proven on my own lab only. A noisy public app is the next test. |
+| A false "INVALID" on Juice Shop | Browser cache headers (`If-None-Match`) were replayed, so the server answered `304 Not Modified` with no body. | v0.3.1 no longer replays cache headers, and a `304` now explains the cause and the fix. |
+| A false 401 on Juice Shop | I pasted a token split over three lines, the way DevTools copies it. | v0.3.2: paste only the token, split headers are joined automatically, and unreadable credential lines stop the run with a clear message. |
+| Proving noise learning honestly | VAmPI, Juice Shop and crAPI returned no noisy fields on the endpoints I checked, so they could not prove noise learning. | I said so openly, then built [NoisyLab](examples/noisylab/), a small API with genuinely noisy fields, to prove it properly. |
+| A leak hidden inside a noisy field | A signed URL that is both user-specific and random was dropped whole as noise, so a user ID leaking in its path was missed. | v0.4.0 splits URL-shaped values into parts and learns noise per part. NoisyLab's `/profile/picture/buggy` proves it now catches the leak. |
+| Chasing a "unique" new project instead | I almost started a new tool (an MCP scanner, an AWS Bedrock auditor) to look impressive. | I researched both, found mature tools already exist, and fixed the real limit in NoiseDiff instead. |
 
 ## Who it is for
 
 - **Pentesters and bug bounty hunters** who compare two accounts and drown in meaningless differences.
 - **Students and beginners** who want to learn BOLA on a lab with a small page and no coding.
 - **Development teams** who want to answer "is it fixed?" with a repeatable before/after report.
-- **Trainers** who want a classroom exercise (the built-in lab and VAmPI).
+- **Trainers** who want a classroom exercise (the built-in lab, NoisyLab and VAmPI).
 
 ## What I have tested (and what I have not)
 
@@ -100,12 +117,15 @@ It also has **Retest mode**: after a developer fixes a bug, run the same tests a
 | [VAmPI](https://github.com/erev0s/VAmPI) compare | `LIKELY_BOLA` on `GET /books/v1/<title>` |
 | HAR import from Chrome DevTools | 3 endpoints imported |
 | VAmPI retest after secure mode | 1 fixed, 2 still safe |
-| [OWASP Juice Shop](https://github.com/juice-shop/juice-shop) (a noisier app) | `LIKELY_BOLA` on `GET /rest/basket/<id>`: Bob received Alice's basket, a request with no login got 401; 5 public endpoints correctly marked public |
+| [OWASP Juice Shop](https://github.com/juice-shop/juice-shop) | `LIKELY_BOLA` on `GET /rest/basket/<id>`: Bob received Alice's basket, a request with no login got 401; 5 public endpoints correctly marked public |
 | [OWASP crAPI](https://github.com/OWASP/crAPI) | `LIKELY_BOLA` on `GET /identity/api/v2/vehicle/<id>/location`: Bob's token read Alice's vehicle location, email and name; confirmed by hand with curl |
-| [NoisyLab](examples/noisylab/) — a small API I built myself, with genuinely noisy fields | `GET /me`: noise (`request_id`, `server_time`) learned and ignored, real per-user data (name, email) correctly left as a difference, not a false BOLA. `GET /orders/<id>`: `LIKELY_BOLA` found, noisy `served_at` field correctly hidden. `GET /profile/picture`: a field that is both user-specific and random (a signed URL) correctly causes no false BOLA. `GET /profile/picture/buggy`: the same shape, but with a real leak hidden inside that noisy field — now correctly found as `LIKELY_BOLA` (see v0.4.0 below) |
+| [NoisyLab](examples/noisylab/) `GET /me` | Noise (`request_id`, `server_time`) learned and ignored; real per-user data (name, email) correctly left as a difference, not a false BOLA |
+| NoisyLab `GET /orders/<id>` | `LIKELY_BOLA` found; noisy `served_at` field correctly hidden |
+| NoisyLab `GET /profile/picture` | A field that is both user-specific and random (a signed URL) correctly causes no false BOLA |
+| NoisyLab `GET /profile/picture/buggy` | Same shape, with the owner's ID leaking inside the noisy URL: missed before v0.4.0, now correctly `LIKELY_BOLA` |
 | Automated tests | 34 passing |
 
-**Honest limits.** Noise learning is now proven on a genuinely noisy endpoint outside my own original lab: NoisyLab's `/me` endpoint has two fields that change on every call, and NoiseDiff correctly separated those from the real per-user fields. VAmPI and the Juice Shop basket and crAPI endpoints I checked still had no noisy fields of their own. Testing `/profile/picture` found a real limit: a field that is both user-specific and random (a signed URL) used to be dropped whole as noise, so a leak hiding inside it would not be caught. **Fixed in v0.4.0**: NoiseDiff now also splits a URL-shaped value into its scheme, host, path segments and query parameters, and checks the stable parts on their own; `/profile/picture/buggy` proves it catches a leak that the earlier version missed. Results are heuristics, and "Still safe" for a public endpoint means "not a BOLA", not "secure". See [Limits](#limits-and-roadmap).
+**Honest limits.** Noise learning is proven on a genuinely noisy endpoint outside my original lab (NoisyLab). The VAmPI, Juice Shop and crAPI endpoints I checked had no noisy fields of their own, so they prove the comparison, not the noise learning. NoisyLab is my own API, so a noisy third-party app is still the strongest next test. Results are heuristics, and "Still safe" for a public endpoint means "not a BOLA", not "secure". See [Limits](#limits-and-roadmap).
 
 ---
 
@@ -152,16 +172,17 @@ In the page choose **Compare** and fill the boxes:
 | Box | Type this |
 |---|---|
 | Requests | `GET /api/orders/1042 HTTP/1.1` then `Host: 127.0.0.1:8099` |
-| Owner credentials | `Authorization: Bearer tokenA` |
-| Other user credentials | `Authorization: Bearer tokenB` |
+| Owner token | `tokenA` |
+| Other user token | `tokenB` |
 | Scope: allowed hosts | `127.0.0.1` |
 | Scheme | `http` |
 
-Click **Run test**. You should see **LIKELY BROKEN ACCESS CONTROL (BOLA)** and noise fields ignored.
+The token boxes already show `Authorization: Bearer`, so paste only the token. Click **Run test**. You should see **LIKELY BROKEN ACCESS CONTROL (BOLA)** and noise fields ignored.
 
 **5. Go further**
 
-- A real finding on a deliberately vulnerable API (VAmPI, with Docker), HAR capture, and the retest: follow chapters 6 to 9 of the [guide](docs/NoiseDiff_Beginner_Guide.pdf).
+- A real finding on a deliberately vulnerable API (VAmPI, with Docker), HAR capture, and the retest: follow chapters 6 to 9 of the [Beginner's guide](docs/NoiseDiff_Beginner_Guide.pdf).
+- Test noise learning yourself on [NoisyLab](examples/noisylab/), a small API with genuinely noisy fields.
 - Command line, request files, all options: [docs/USAGE.md](docs/USAGE.md).
 - Something went wrong? Chapter 10 of the guide lists the real errors I hit and their fixes.
 
@@ -173,6 +194,7 @@ Click **Run test**. You should see **LIKELY BROKEN ACCESS CONTROL (BOLA)** and n
 - **No redirects followed**, a request budget and a delay between requests.
 - **Values masked by default** in reports.
 - **Credentials are never read from request files.** Each identity supplies its own.
+- **Cache headers are never replayed**, so a server cannot answer `304` with an empty body.
 - **HAR import is read-only by default.**
 - **The web page listens on `127.0.0.1` only** and needs a per-run secret.
 
@@ -182,7 +204,7 @@ Click **Run test**. You should see **LIKELY BROKEN ACCESS CONTROL (BOLA)** and n
 - Text/HTML comparison is coarser than JSON comparison.
 - BOLA only. Not a scanner.
 - Compound-field decomposition (v0.4.0) only understands URL-shaped strings (scheme, host, path, query). A composite value in another shape, such as a base64-encoded blob or a custom-delimited string, is still compared as one whole field.
-- **Next:** decide on a Burp Suite extension; keep testing on other noisy practice targets.
+- **Next:** test on a noisy third-party practice app; decide on a Burp Suite extension.
 
 ## Contributing
 
@@ -195,7 +217,7 @@ python -m unittest discover -s tests
 ## Author
 
 **Md Rahim Rahman (Rahimsec)**, penetration tester, Bangladesh.
-GitHub: [@onlyrahimsec](https://github.com/onlyrahimsec) · Built as part of the 90-day Career Crackerz challenge.
+GitHub: [@onlyrahimsec](https://github.com/onlyrahimsec) · LinkedIn: [rahimsec](https://linkedin.com/in/rahimsec) · Built as part of the 90-day Career Crackerz challenge.
 
 ## License
 
